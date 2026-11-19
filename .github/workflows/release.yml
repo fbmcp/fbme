@@ -1,0 +1,100 @@
+# Pushing a tag vX.Y.Z builds and tests fbme on macOS and Windows, then
+# publishes a GitHub release with one package per platform attached.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            preset: release
+            platform: macos-arm64
+          - os: windows-2022
+            preset: windows-msvc
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      # Some tests write paths longer than MAX_PATH.
+      - name: Enable long paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+          git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - name: Install cabextract (independent CAB check)
+        if: runner.os == 'macOS'
+        run: brew install cabextract
+
+      # The tag must match project(VERSION) in CMakeLists.txt, so the
+      # package name and the library's own version never disagree.
+      - name: Check tag matches project version
+        run: |
+          cmake_version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt)
+          if [ "v$cmake_version" != "$VERSION" ]; then
+            echo "::error::Tag $VERSION does not match CMakeLists.txt version $cmake_version"
+            exit 1
+          fi
+
+      # LTO is off so the static library holds plain object code. With LTO
+      # it would hold compiler-specific bitcode that only the exact same
+      # compiler version could link.
+      - run: cmake --preset ${{ matrix.preset }} -DFBME_LTO=OFF
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+      - name: Package
+        run: |
+          name="fbme-${VERSION}-${{ matrix.platform }}"
+          cmake --install "build/${{ matrix.preset }}" --config Release --prefix "$name"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "$name.zip" "$name"
+            echo "PACKAGE=$name.zip" >> "$GITHUB_ENV"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            echo "PACKAGE=$name.tar.gz" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "fbme ${{ github.ref_name }}" \
+            --generate-notes

@@ -1,0 +1,108 @@
+# Every push and pull request: style, the test suite in release and under
+# both sanitizers on macOS, the Windows builds, and a short fuzz run.
+# Every night: a longer fuzz run that keeps its corpus between runs.
+name: ci
+
+on:
+  # Tags are handled by release.yml.
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  style:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM (clang-format, clang-tidy)
+        run: brew install llvm
+      - run: cmake --preset release
+      - run: cmake --build --preset release --target format-check
+      - run: cmake --build --preset release --target lint
+
+  macos:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [release, asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cabextract (independent CAB check)
+        run: brew install cabextract
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} -j 4
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+  windows:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [windows-msvc, windows-clang-cl]
+    steps:
+      # Some tests write paths longer than MAX_PATH.
+      - name: Enable long paths
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+          git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
+  fuzz:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [zip, cab, lzx, inflate, path]
+    env:
+      # Nightly runs go longer than the check on every push.
+      SECONDS_PER_TARGET: ${{ github.event_name == 'schedule' && 1800 || 60 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM (libFuzzer runtime)
+        run: brew install llvm
+      - run: cmake --preset fuzz
+      - run: cmake --build --preset fuzz -j 4
+      - name: Restore corpus
+        uses: actions/cache/restore@v4
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.target }}-
+      - name: Fuzz
+        run: |
+          mkdir -p corpus/${{ matrix.target }} artifacts
+          ./build/fuzz/fuzz/fbme_make_seeds seeds
+          cp testdata/zip/*.zip seeds/zip/
+          cp testdata/cab/*.cab seeds/cab/
+          ./build/fuzz/fuzz/fbme_${{ matrix.target }}_fuzzer \
+            -max_total_time=$SECONDS_PER_TARGET -timeout=20 \
+            -rss_limit_mb=4096 -artifact_prefix=artifacts/ \
+            corpus/${{ matrix.target }} seeds/${{ matrix.target }}
+      - name: Save corpus
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+      - name: Upload crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: artifacts/

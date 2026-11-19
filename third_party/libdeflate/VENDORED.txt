@@ -1,0 +1,1 @@
+libdeflate v1.26 (92e6a0db9fa848d742f9eb286c92afc60f2c3dda), https://github.com/ebiggers/libdeflate. Unmodified copy of lib/, libdeflate.h, common_defs.h, COPYING.
