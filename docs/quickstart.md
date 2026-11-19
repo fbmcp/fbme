@@ -1,9 +1,30 @@
 # Quickstart
 
-> All 7 phases of fbme are built. All four archive kinds (ZIP, CAB, ZIP-with-CAB, CAB-with-ZIP) work in all three output modes:
-> - **Locations mode:** fbme says where each file's bytes are.
-> - **Callback mode:** fbme decodes each file and hands you its bytes.
-> - **Folder mode:** fbme writes the files to disk.
+All four archive kinds (ZIP, CAB, ZIP-with-CAB, CAB-with-ZIP) work in all three output modes.
+
+## The three output modes
+
+Every request picks one output mode. The mode decides what fbme does with each matching file.
+
+| Mode | fbme does | You get | Pick it when |
+|---|---|---|---|
+| **Locations** (`Output::Locations()`) | Reads only the archive directories. Decodes nothing. | For each file: which byte ranges of the archive hold it, and how they are compressed. | You want an index, you read the bytes yourself later, or you hand the offsets to another program. It is the fastest mode. |
+| **Callback** (`Output::Callback(fn)`) | Decodes each file and checks its CRC. | Your function is called with the file's bytes, whole or in pieces. It can stop the request early. | You process the bytes in memory (parse, hash, upload) and never need them on disk. |
+| **Folder** (`Output::ToFolder(dir)`) | Decodes each file, checks it, and writes it to disk. | Files on disk. Each record's `disk_path` says where it landed. | You want plain files, like an unzip tool would give. |
+
+All three modes give you a `Manifest` at the end, with one record per file. The archive kinds work the same way in every mode:
+
+| Kind | Inputs | Files matched |
+|---|---|---|
+| `kZip` | ZIP files | Directly inside each ZIP |
+| `kCab` | CAB files | Directly inside each CAB |
+| `kZipWithCab` | ZIP files | Inside the CABs found in each ZIP |
+| `kCabWithZip` | CAB files | Inside the ZIPs found in each CAB |
+
+Examples in this guide:
+- C++: [one request](#one-request-in-c), [reading the bytes yourself from locations](#reading-the-bytes-yourself-c), [callback mode](#getting-the-bytes-callback-mode), [folder mode](#writing-files-to-disk-folder-mode).
+- C: [the C API](#the-same-request-in-c).
+- C#: [every mode through the C API](#using-fbme-from-c).
 
 ## Build
 
@@ -151,6 +172,140 @@ fbme::Request req{
 - **An outer archive with no inner archive** gets one record, `kNoInnerArchive`.
 
 **CAB-with-ZIP is streamed** (`inner_zip_mode = fbme::InnerZipMode::kStream`, the default). An inner ZIP compressed in a CAB folder is read front to back as the folder decodes, so it is never held in memory whole. fbme finds each entry by its local header, delivers the matches on the way, and checks them against the ZIP's central directory at the end. A file whose local header disagrees with the directory gets `kDirectoryMismatch` *after* it was delivered: in folder mode its file is deleted again, but a callback has already seen the bytes. `kMaterialize` decodes the inner ZIP into memory first and trusts only the directory; it is the strict choice, and it uses more cores on one big inner ZIP. Streaming switches to it by itself when the local headers cannot be followed.
+
+## Reading the bytes yourself (C++)
+
+Locations mode decodes nothing. This section shows how a client turns a record's location into the file's bytes.
+
+What each location kind needs:
+
+| `location.kind` | What you do | Decoder needed |
+|---|---|---|
+| `kPhysicalRaw` | Read `ranges[0]` of `source_file`. Those bytes are the file. | None |
+| `kPhysicalExtents` | Read every range and join them in order. | None |
+| `kPhysicalCompressed` | Read `ranges[0]` and decode it with `method`. Check the result against `crc32`. | Raw Deflate (zlib, libdeflate, .NET `DeflateStream`). Deflate64 needs its own decoder. |
+| `kLogicalInFolder` | Decode every range in order, as one CAB folder. Then take `uncompressed_size` bytes at `logical_offset`. | MSZIP: zlib. LZX: an LZX decoder. |
+| `kNested` | Decode the inner archive first (`record.inner->location`). Then apply `inner_kind`'s rule to the decoded bytes. | Depends on both archives |
+
+**When you have no decoder for a kind, use callback mode for that file.** fbme decodes all of them.
+
+The example below uses zlib. It handles stored files, Deflate in ZIP, and MSZIP in CAB. It returns nothing for the other kinds.
+
+```cpp
+#include <zlib.h>
+
+#include <fstream>
+#include <optional>
+#include <vector>
+
+#include "fbme/fbme.h"
+
+// Reads one range of the archive file.
+std::vector<uint8_t> ReadRange(std::ifstream& in, const fbme::ByteRange& r) {
+  std::vector<uint8_t> buf(r.length);
+  in.seekg(static_cast<std::streamoff>(r.offset));
+  in.read(reinterpret_cast<char*>(buf.data()),
+          static_cast<std::streamsize>(r.length));
+  return buf;
+}
+
+// Decodes raw Deflate data (no zlib header) and appends at most `max_out`
+// bytes to `out`. Whatever is already in `out` serves as history that
+// back-references may reach (MSZIP blocks need this).
+bool Inflate(const std::vector<uint8_t>& in, std::vector<uint8_t>& out,
+             size_t max_out) {
+  z_stream z{};
+  if (inflateInit2(&z, -15) != Z_OK) return false;  // -15 = raw Deflate.
+  const size_t start = out.size();
+  if (start > 0) {
+    const size_t dict = std::min<size_t>(start, 32768);
+    inflateSetDictionary(&z, out.data() + start - dict,
+                         static_cast<uInt>(dict));
+  }
+  out.resize(start + max_out + 1);  // +1: zlib needs room even for 0 bytes.
+  z.next_in = const_cast<Bytef*>(in.data());
+  z.avail_in = static_cast<uInt>(in.size());
+  z.next_out = out.data() + start;
+  z.avail_out = static_cast<uInt>(max_out + 1);
+  const int rc = inflate(&z, Z_FINISH);
+  out.resize(out.size() - z.avail_out);
+  inflateEnd(&z);
+  return rc == Z_STREAM_END && out.size() <= start + max_out;
+}
+
+// Returns the file's bytes, or nothing if this location needs a decoder
+// this client does not have (then use callback mode for that file).
+std::optional<std::vector<uint8_t>> ReadFile(const fbme::FileRecord& f) {
+  std::ifstream in(std::string(f.source_file), std::ios::binary);
+  const auto& ranges = f.location.ranges;
+  std::vector<uint8_t> out;
+
+  switch (f.location.kind) {
+    case fbme::LocationKind::kPhysicalRaw:  // The range IS the file.
+      return ReadRange(in, ranges[0]);
+
+    case fbme::LocationKind::kPhysicalExtents:  // Pieces; join them.
+      for (const fbme::ByteRange& r : ranges) {
+        auto piece = ReadRange(in, r);
+        out.insert(out.end(), piece.begin(), piece.end());
+      }
+      return out;
+
+    case fbme::LocationKind::kPhysicalCompressed:  // ZIP, compressed.
+      if (f.method != fbme::Method::kDeflate) return std::nullopt;
+      if (!Inflate(ReadRange(in, ranges[0]), out, f.uncompressed_size)) {
+        return std::nullopt;
+      }
+      // ZIP files have a CRC-32: check it.
+      if (crc32(0, out.data(), static_cast<uInt>(out.size())) != f.crc32) {
+        return std::nullopt;
+      }
+      return out;
+
+    case fbme::LocationKind::kLogicalInFolder: {  // Inside a CAB folder.
+      if (f.method != fbme::Method::kMszip) return std::nullopt;
+      // Each range is one data block: "CK", then a Deflate block that
+      // decodes to 32 KB (the last block: less). It may refer back into
+      // the blocks before it.
+      for (const fbme::ByteRange& r : ranges) {
+        std::vector<uint8_t> block = ReadRange(in, r);
+        if (block.size() < 2 || block[0] != 'C' || block[1] != 'K') {
+          return std::nullopt;
+        }
+        block.erase(block.begin(), block.begin() + 2);
+        if (!Inflate(block, out, 32768)) return std::nullopt;
+      }
+      // The file is a slice of the decoded folder.
+      const auto first = out.begin() + f.location.logical_offset;
+      return std::vector<uint8_t>(first, first + f.uncompressed_size);
+    }
+
+    default:  // kNested, LZX, Deflate64...: let fbme decode it.
+      return std::nullopt;
+  }
+}
+```
+
+Using it:
+
+```cpp
+fbme::Manifest manifest = fbme::Extract(ctx, req);  // Output::Locations()
+for (const fbme::FileRecord& f : manifest) {
+  if (f.type != fbme::RecordType::kFile || !f.status.ok()) continue;
+  if (std::optional<std::vector<uint8_t>> bytes = ReadFile(f)) {
+    Use(f.path, *bytes);
+  } else {
+    need_fbme.push_back(std::string(f.path));  // Fetch these by callback.
+  }
+}
+```
+
+Some details:
+- **Link zlib** for this example (`find_package(ZLIB)` and `ZLIB::ZLIB` in CMake). fbme does not export a decoder.
+- **Open each archive once** in real code. The example opens it per file to stay short.
+- **A CAB file has no CRC.** Only ZIP records can be checked with `crc32`.
+- **A MSZIP folder must be decoded from its first block,** even for a file at its end. Files that share a folder share the decoding, so decode a folder once and slice all its files out of it.
+- **The reads must match the archive as fbme saw it.** If the archive file can change between `Extract` and your reads, check its size and time first.
 
 ## Getting the bytes: callback mode
 
@@ -368,6 +523,465 @@ req.overwrite = FBME_OVERWRITE_RENAME;    /* Optional; 0 = replace. */
 ```
 
 Cancel from another thread with `fbme_cancel_token_create`, `req.cancel = token`, then `fbme_cancel_token_cancel(token)`.
+
+## Using fbme from C#
+
+C# calls the C API through P/Invoke. The bindings below are one file, `Fbme.cs`, that you copy into your project. They cover every mode and every archive kind.
+
+**Setup:**
+- **.NET 8 or later.** The callbacks use `[UnmanagedCallersOnly]` and function pointers.
+- **Allow unsafe code** in the project: `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`.
+- **Ship the shared library next to your program.** It is `fbme.dll` on Windows and `libfbme.dylib` on macOS, built by the `fbme_shared` target or found in a release package.
+- **Optional:** the `System.IO.Hashing` package, if you check ZIP CRCs yourself (locations mode).
+
+### The bindings: Fbme.cs
+
+```csharp
+// Fbme.cs: P/Invoke bindings for fbme's C API (include/fbme/fbme_c.h).
+// The structs mirror the C structs field by field; keep the order.
+using System.Runtime.InteropServices;
+
+namespace Fbme;
+
+public static class Kind { public const int Zip = 0, Cab = 1, ZipWithCab = 2, CabWithZip = 3; }
+public static class OutputMode { public const int Locations = 0, Callback = 1, Folder = 2; }
+public static class Layout { public const int PerArchive = 0, RelativeToFolder = 1, Flat = 2; }
+public static class Overwrite { public const int Replace = 0, Skip = 1, Error = 2, Rename = 3; }
+public static class Action { public const int Continue = 0, SkipRestOfFile = 1, StopArchive = 2, StopAll = 3; }
+public static class RecordType { public const int File = 0, Archive = 1; }
+public static class LocationKind
+{
+    public const int None = 0, PhysicalRaw = 1, PhysicalCompressed = 2,
+        PhysicalExtents = 3, LogicalInFolder = 4, Nested = 5;
+}
+// fbme::Method values.
+public static class Method { public const int Stored = 0, Deflate = 1, Deflate64 = 2, Mszip = 9, Lzx = 10; }
+
+[StructLayout(LayoutKind.Sequential)]
+public struct ByteRange { public ulong Offset, Length; }
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct Request
+{
+    public uint Size;
+    public nint* Archives; public nuint ArchiveCount;
+    public ulong HintArchiveCount, HintTotalBytes, HintExpectedEntries;
+    public int Kind;
+    public nint Folder;
+    public nint* Extensions; public nuint ExtensionCount;
+    public nint* Globs; public nuint GlobCount;
+    public nint* PathGlobs; public nuint PathGlobCount;
+    public int Recursive, CaseSensitive;
+    public int Output;
+    public delegate* unmanaged[Cdecl]<nint, FileRecord*, byte*, nuint, ulong, int, int> Callback;
+    public nint CallbackUser;
+    public int CallbackSerial, CallbackChunked;
+    public ulong ChunkSize;
+    public int SkipCrcCheck, IoMode;
+    public nint Cancel;
+    public nint OutputDir;
+    public int FolderLayout, Overwrite, SkipTimestamps, SkipAttributes, Durable;
+    public int InnerDetect;
+    public nint InnerFolder;
+    public int InnerZipMode;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct FileRecord
+{
+    public uint Size;
+    public int Type;
+    nint path, folder, name, extension, sourceFile;
+    public int ArchiveKind;
+    public ulong UncompressedSize, CompressedSize;
+    public uint Crc32;
+    public int Method;
+    public uint RawMethod;
+    public long ModifiedTime;
+    public int ModifiedTimeIsUtc;
+    public uint Attributes, UnixMode;
+    public int IsEncrypted;
+    public int Status;
+    public long StatusDetail;
+    public int LocationKind, DirectlyReadable;
+    ByteRange* ranges; nuint rangeCount;
+    nint diskPath;
+    public ulong LogicalOffset;
+    public int InnerKind;
+    nint innerArchive;
+    public int InnerArchiveKind, InnerArchiveMethod;
+    public ulong InnerArchiveSize;
+    public int InnerArchiveLocationKind;
+    ByteRange* innerArchiveRanges; nuint innerArchiveRangeCount;
+    public ulong InnerArchiveLogicalOffset;
+
+    // Copies of the C strings. In a callback, read them during the call.
+    public string Path => Marshal.PtrToStringUTF8(path)!;
+    public string SourceFile => Marshal.PtrToStringUTF8(sourceFile)!;
+    public string DiskPath => Marshal.PtrToStringUTF8(diskPath)!;
+    public string InnerArchive => Marshal.PtrToStringUTF8(innerArchive)!;
+    public ReadOnlySpan<ByteRange> Ranges => new(ranges, checked((int)rangeCount));
+    public bool Ok => Status == 0;
+}
+
+public static unsafe class Native
+{
+    const string Lib = "fbme";  // fbme.dll, libfbme.dylib
+    [DllImport(Lib)] public static extern nint fbme_version();
+    [DllImport(Lib)] public static extern nint fbme_status_name(int status);
+    [DllImport(Lib)] public static extern int fbme_context_create(void* options, out nint context);
+    [DllImport(Lib)] public static extern void fbme_context_destroy(nint context);
+    [DllImport(Lib)] public static extern int fbme_cancel_token_create(out nint token);
+    [DllImport(Lib)] public static extern void fbme_cancel_token_cancel(nint token);
+    [DllImport(Lib)] public static extern void fbme_cancel_token_destroy(nint token);
+    [DllImport(Lib)] public static extern int fbme_extract(nint context, Request* request, out nint manifest);
+    [DllImport(Lib)] public static extern nuint fbme_manifest_count(nint manifest);
+    [DllImport(Lib)] public static extern int fbme_manifest_get(nint manifest, nuint index, FileRecord* record);
+    [DllImport(Lib)] public static extern void fbme_manifest_free(nint manifest);
+
+    public static string StatusName(int status) => Marshal.PtrToStringUTF8(fbme_status_name(status))!;
+}
+
+// Holds UTF-8 copies of strings for the duration of one fbme_extract call.
+public sealed unsafe class Utf8 : IDisposable
+{
+    readonly List<nint> owned = new();
+
+    public nint Str(string? s)
+    {
+        if (s is null) return 0;
+        nint p = Marshal.StringToCoTaskMemUTF8(s);
+        owned.Add(p);
+        return p;
+    }
+
+    // An array of C strings; returns its address and sets `count`.
+    public nint* Array(IReadOnlyList<string> items, out nuint count)
+    {
+        count = (nuint)items.Count;
+        if (items.Count == 0) return null;
+        var array = (nint*)Marshal.AllocCoTaskMem(items.Count * sizeof(nint));
+        owned.Add((nint)array);
+        for (int i = 0; i < items.Count; i++) array[i] = Str(items[i]);
+        return array;
+    }
+
+    public void Dispose() { foreach (nint p in owned) Marshal.FreeCoTaskMem(p); }
+}
+
+// The results of one request. Dispose it to free the native manifest.
+public sealed unsafe class Manifest : IDisposable
+{
+    nint handle;
+    internal Manifest(nint h) => handle = h;
+
+    public int Count => (int)Native.fbme_manifest_count(handle);
+
+    // Strings and ranges in the record live until Dispose().
+    public FileRecord this[int i]
+    {
+        get
+        {
+            FileRecord r = default;
+            r.Size = (uint)sizeof(FileRecord);
+            int rc = Native.fbme_manifest_get(handle, (nuint)i, &r);
+            if (rc != 0) throw new IndexOutOfRangeException();
+            return r;
+        }
+    }
+
+    public IEnumerable<FileRecord> Records()
+    {
+        for (int i = 0; i < Count; i++) yield return this[i];
+    }
+
+    public void Dispose()
+    {
+        if (handle != 0) Native.fbme_manifest_free(handle);
+        handle = 0;
+    }
+}
+
+// One fbme context: create once, reuse for every request. Thread-safe.
+public sealed unsafe class Context : IDisposable
+{
+    nint handle;
+
+    public Context()
+    {
+        int rc = Native.fbme_context_create(null, out handle);
+        if (rc != 0) throw new InvalidOperationException(Native.StatusName(rc));
+    }
+
+    // Runs a request. `req.Size` is set here.
+    public Manifest Extract(ref Request req)
+    {
+        req.Size = (uint)sizeof(Request);
+        nint m;
+        int rc;
+        fixed (Request* p = &req) rc = Native.fbme_extract(handle, p, out m);
+        if (rc != 0) throw new ArgumentException($"fbme_extract: {Native.StatusName(rc)}");
+        return new Manifest(m);
+    }
+
+    public void Dispose()
+    {
+        if (handle != 0) Native.fbme_context_destroy(handle);
+        handle = 0;
+    }
+}
+```
+
+Some details:
+- **`Utf8` keeps the strings alive.** fbme reads the request's strings during `Extract` only, so dispose the `Utf8` after it returns.
+- **`Manifest` owns the records' memory.** The strings and ranges of a `FileRecord` are valid until the `Manifest` is disposed.
+- **Status codes are numbers.** `0` is `Ok`. `Native.StatusName(code)` gives the name, for example `"CrcMismatch"`. The full list is [above](#what-the-statuses-mean).
+
+### Locations mode in C#
+
+fbme reports where each file's bytes are. The example then reads stored files and Deflate files itself. `DeflateStream` decodes raw Deflate, which is exactly what ZIP stores.
+
+```csharp
+using System.IO.Compression;
+using Fbme;
+
+using var ctx = new Context();  // Create once and reuse.
+using var s = new Utf8();
+var req = new Request
+{
+    Archives = s.Array(new[] { @"C:\dl\a.zip" }, out var archiveCount),
+    ArchiveCount = archiveCount,
+    Kind = Kind.Zip,
+    Folder = s.Str("drivers/x64"),
+    Extensions = s.Array(new[] { ".sys", ".inf" }, out var extCount),
+    ExtensionCount = extCount,
+    Recursive = 1,
+    Output = OutputMode.Locations,
+};
+using Manifest m = ctx.Extract(ref req);
+foreach (FileRecord f in m.Records())
+{
+    if (f.Type == RecordType.Archive)
+    {
+        Console.WriteLine($"{f.SourceFile}: {Native.StatusName(f.Status)}");
+        continue;
+    }
+    if (!f.Ok) continue;
+    byte[]? bytes = ReadFile(f);  // null: use callback mode for this one.
+}
+
+// Reads a file at its location, or returns null when fbme must decode it.
+static byte[]? ReadFile(in FileRecord f)
+{
+    using var file = File.OpenRead(f.SourceFile);
+    switch (f.LocationKind)
+    {
+        case LocationKind.PhysicalRaw:  // The range IS the file.
+            return ReadRange(file, f.Ranges[0]);
+        case LocationKind.PhysicalExtents:  // Pieces; join them.
+            var all = new MemoryStream();
+            foreach (ByteRange r in f.Ranges) all.Write(ReadRange(file, r));
+            return all.ToArray();
+        case LocationKind.PhysicalCompressed when f.Method == Method.Deflate:
+            var packed = new MemoryStream(ReadRange(file, f.Ranges[0]));
+            using (var inflate = new DeflateStream(packed, CompressionMode.Decompress))
+            {
+                var bytes = new byte[f.UncompressedSize];
+                inflate.ReadExactly(bytes);
+                if (System.IO.Hashing.Crc32.HashToUInt32(bytes) != f.Crc32) return null;
+                return bytes;
+            }
+        default:  // MSZIP/LZX CAB folders, Deflate64, nested: use fbme.
+            return null;
+    }
+}
+
+static byte[] ReadRange(FileStream file, ByteRange r)
+{
+    var buf = new byte[r.Length];
+    file.Position = (long)r.Offset;
+    file.ReadExactly(buf);
+    return buf;
+}
+```
+
+MSZIP CAB folders can be decoded the same way as in the [C++ example](#reading-the-bytes-yourself-c), but `DeflateStream` cannot take the history of earlier blocks. Use callback mode for CAB files instead.
+
+### Callback mode in C#
+
+fbme decodes each file and calls a static C# method with its bytes. Your own state reaches the method through a `GCHandle`.
+
+```csharp
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Fbme;
+
+var files = new ConcurrentDictionary<string, byte[]>();
+GCHandle state = GCHandle.Alloc(files);
+try
+{
+    using var s = new Utf8();
+    var req = new Request
+    {
+        Archives = s.Array(new[] { @"C:\dl\a.zip", @"C:\dl\b.zip" }, out var n),
+        ArchiveCount = n,
+        Kind = Kind.Zip,
+        Folder = s.Str("drivers/x64"),
+        Extensions = s.Array(new[] { ".sys" }, out var e),
+        ExtensionCount = e,
+        Recursive = 1,
+        Output = OutputMode.Callback,
+        Callback = &Callbacks.OnFile,
+        CallbackUser = GCHandle.ToIntPtr(state),
+    };
+    using Manifest m = ctx.Extract(ref req);
+    // `files` now holds every matching file, CRC-checked.
+}
+finally { state.Free(); }
+
+static unsafe class Callbacks
+{
+    // fbme calls this on its own threads, several at once.
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static int OnFile(nint user, FileRecord* record, byte* data,
+                             nuint size, ulong offset, int last)
+    {
+        try
+        {
+            var files = (ConcurrentDictionary<string, byte[]>)GCHandle.FromIntPtr(user).Target!;
+            // `data` is valid only during this call: copy what you keep.
+            files[record->Path] = new ReadOnlySpan<byte>(data, checked((int)size)).ToArray();
+            return Fbme.Action.Continue;  // Or StopArchive, StopAll.
+        }
+        catch
+        {
+            return Fbme.Action.StopAll;  // An exception must never leave this method.
+        }
+    }
+}
+```
+
+The code that sets `Callback = &Callbacks.OnFile` must be in an `unsafe` block or method.
+
+Some details:
+- **The method runs on fbme's threads, several at once,** so its state must be thread-safe. Set `CallbackSerial = 1` for one thread in archive order.
+- **An exception that leaves the method ends the process.** Catch everything and return `Action.StopAll`.
+- **`data` and `record` are valid only during the call.** Copy the bytes and strings you keep.
+
+**Big files: pieces.** With `CallbackChunked = 1`, each file comes in pieces of about `ChunkSize` bytes, in order. A file is complete and verified only once `last` is non-zero. This hashes every file without holding any file whole:
+
+```csharp
+// In the request:
+//   Callback = &Callbacks.OnPiece, CallbackUser = GCHandle.ToIntPtr(state),
+//   CallbackChunked = 1, ChunkSize = 256 << 10,
+//   CallbackSerial = 1,  // One thread, so the Hasher needs no lock.
+
+[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+public static int OnPiece(nint user, FileRecord* record, byte* data,
+                          nuint size, ulong offset, int last)
+{
+    try
+    {
+        var hasher = (Hasher)GCHandle.FromIntPtr(user).Target!;
+        hasher.Add(record->Path, new ReadOnlySpan<byte>(data, checked((int)size)), last != 0);
+        return Fbme.Action.Continue;
+    }
+    catch { return Fbme.Action.StopAll; }
+}
+
+class Hasher
+{
+    readonly Dictionary<string, IncrementalHash> open = new();
+    public readonly Dictionary<string, string> Done = new();
+
+    public void Add(string path, ReadOnlySpan<byte> piece, bool last)
+    {
+        if (!open.TryGetValue(path, out var h))
+            open[path] = h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        h.AppendData(piece);
+        if (last)
+        {
+            Done[path] = Convert.ToHexString(h.GetHashAndReset());
+            open.Remove(path);
+        }
+    }
+}
+```
+
+`IncrementalHash` is in `System.Security.Cryptography`.
+
+### Folder mode in C#
+
+fbme writes the files to disk. Each record's `DiskPath` says where its file landed.
+
+```csharp
+using var s = new Utf8();
+var req = new Request
+{
+    Archives = s.Array(new[] { @"C:\dl\a.zip", @"C:\dl\b.zip" }, out var n),
+    ArchiveCount = n,
+    Kind = Kind.Zip,
+    Folder = s.Str("drivers/x64"),
+    Extensions = s.Array(new[] { ".sys", ".inf" }, out var e),
+    ExtensionCount = e,
+    Recursive = 1,
+    Output = OutputMode.Folder,
+    OutputDir = s.Str(@"C:\out"),       // Created if needed.
+    FolderLayout = Layout.PerArchive,   // Or RelativeToFolder, Flat.
+    Overwrite = Overwrite.Rename,       // Or Replace (the default), Skip, Error.
+};
+using Manifest m = ctx.Extract(ref req);
+foreach (FileRecord f in m.Records())
+{
+    if (f.Ok) Console.WriteLine($"wrote {f.DiskPath}");  // Complete and CRC-checked.
+    else Console.WriteLine($"{(f.Type == RecordType.Archive ? f.SourceFile : f.Path)}: {Native.StatusName(f.Status)}");
+}
+```
+
+The other folder settings are `SkipTimestamps`, `SkipAttributes` and `Durable`. They work like the [C++ `FolderOptions`](#writing-files-to-disk-folder-mode).
+
+### CAB and nested archives in C#
+
+Only `Kind` changes. Everything else works the same in all three modes.
+
+```csharp
+var req = new Request
+{
+    Archives = s.Array(new[] { @"C:\dl\drivers.zip" }, out var n),
+    ArchiveCount = n,
+    Kind = Kind.ZipWithCab,             // Or Cab, CabWithZip.
+    Folder = s.Str("drivers/x64"),      // Inside the inner CABs.
+    Extensions = s.Array(new[] { ".sys" }, out var e),
+    ExtensionCount = e,
+    Recursive = 1,
+    InnerFolder = s.Str("payload"),     // Only CABs below payload/.
+    Output = OutputMode.Locations,
+};
+using Manifest m = ctx.Extract(ref req);
+foreach (FileRecord f in m.Records())
+{
+    // f.InnerArchive is the inner CAB, for example "payload/net.cab".
+    // f.LocationKind is Nested when that CAB is compressed in the ZIP;
+    // then f.InnerKind says how to read the ranges inside the decoded CAB.
+}
+```
+
+- `InnerDetect = 1` finds inner archives by their magic bytes instead of their names.
+- `InnerZipMode = 1` (CAB-with-ZIP) decodes the inner ZIP into memory first, instead of streaming it.
+
+### Cancelling from C#
+
+```csharp
+Native.fbme_cancel_token_create(out nint token);
+req.Cancel = token;
+// Run ctx.Extract(ref req) on one thread. On any other thread:
+Native.fbme_cancel_token_cancel(token);
+// After Extract returns:
+Native.fbme_cancel_token_destroy(token);
+```
+
+Files not delivered get status `16` (`Cancelled`).
 
 ## Threads and limits
 

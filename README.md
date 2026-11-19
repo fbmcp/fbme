@@ -57,7 +57,7 @@ Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or c
 
 ## Docs
 
-- [docs/quickstart.md](docs/quickstart.md): building, linking, testing, benchmarking.
+- [docs/quickstart.md](docs/quickstart.md): the three output modes, examples in C++, C and C#, reading bytes from locations, building, testing, benchmarking.
 - [docs/architecture.md](docs/architecture.md): how fbme works inside.
 
 ## License
