@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(fbme
-  VERSION 0.5.1
+  VERSION 0.5.2
   DESCRIPTION "Fast bare metal extractor for ZIP and CAB archives"
   LANGUAGES C CXX)
 
