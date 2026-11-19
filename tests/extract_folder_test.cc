@@ -46,6 +46,27 @@ void WriteFile(const fs::path& p, const std::string& data) {
   std::ofstream(p, std::ios::binary) << data;
 }
 
+// Modification time (Unix seconds) and mode bits of a file on disk.
+struct DiskStat {
+  int64_t mtime = 0;
+  unsigned mode = 0;
+};
+
+// Returns false if `p` cannot be read. Windows keeps no Unix mode bits, so
+// `mode` is only meaningful on POSIX.
+bool StatFile(const fs::path& p, DiskStat* out) {
+#if defined(_WIN32)
+  struct _stat64 st;
+  if (_wstat64(p.c_str(), &st) != 0) return false;
+#else
+  struct stat st;
+  if (stat(p.c_str(), &st) != 0) return false;
+#endif
+  out->mtime = static_cast<int64_t>(st.st_mtime);
+  out->mode = static_cast<unsigned>(st.st_mode);
+  return true;
+}
+
 // Every regular file below `root`, as '/'-separated relative paths.
 std::map<std::string, std::string> Tree(const fs::path& root) {
   std::map<std::string, std::string> out;
@@ -365,28 +386,34 @@ TEST_F(ExtractFolderTest, TimestampsAndPermissions) {
   const Manifest m = Run({&zip}, {"z.zip"}, o);
   ASSERT_EQ(m.Summary().files_ok, 2u);
 
-  struct stat st;
-  ASSERT_EQ(stat((out_ / "utc.bin").c_str(), &st), 0);
-  EXPECT_EQ(st.st_mtime, utc);
-  EXPECT_EQ(st.st_mode & 07777, 0755);
-  ASSERT_EQ(stat((out_ / "dos.bin").c_str(), &st), 0);
+  DiskStat st;
+  ASSERT_TRUE(StatFile(out_ / "utc.bin", &st));
+  EXPECT_EQ(st.mtime, utc);
+#if !defined(_WIN32)
+  EXPECT_EQ(st.mode & 07777, 0755u);
+#endif
+  ASSERT_TRUE(StatFile(out_ / "dos.bin", &st));
+#if !defined(_WIN32)
   // The setuid bit is never set.
-  EXPECT_EQ(st.st_mode & 07777, 0600);
+  EXPECT_EQ(st.mode & 07777, 0600u);
+#endif
   std::tm tm = {};
   tm.tm_year = 124;
   tm.tm_mon = 0;
   tm.tm_mday = 15;
   tm.tm_hour = 8;
   tm.tm_isdst = -1;
-  EXPECT_EQ(st.st_mtime, mktime(&tm));
+  EXPECT_EQ(st.mtime, static_cast<int64_t>(mktime(&tm)));
 
   fs::remove_all(out_);
   o.keep_timestamps = false;
   o.keep_attributes = false;
   Run({&zip}, {"z.zip"}, o);
-  ASSERT_EQ(stat((out_ / "utc.bin").c_str(), &st), 0);
-  EXPECT_NE(st.st_mtime, utc);
-  EXPECT_NE(st.st_mode & 0111, 0111);
+  ASSERT_TRUE(StatFile(out_ / "utc.bin", &st));
+  EXPECT_NE(st.mtime, utc);
+#if !defined(_WIN32)
+  EXPECT_NE(st.mode & 0111, 0111u);
+#endif
 }
 
 TEST_F(ExtractFolderTest, BigFilesFromDiskInEveryIoMode) {
