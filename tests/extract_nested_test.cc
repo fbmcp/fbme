@@ -345,9 +345,13 @@ TEST(ExtractNestedTest, ManyInnerArchivesAndFolderOutput) {
   req.output = Output::ToFolder(dir.string());
   const Manifest m = Extract(ctx, req);
   EXPECT_EQ(m.Summary().files_ok, 22u);
-  std::ifstream in(dir / "pkg" / "p" / "c4.cab" / "net.sys", std::ios::binary);
-  const std::string got(std::istreambuf_iterator<char>(in), {});
-  EXPECT_EQ(got, want["p/c4.cab|drivers/x64/net.sys"]);
+  {
+    // Closed before remove_all: Windows cannot delete a file that is open.
+    std::ifstream in(dir / "pkg" / "p" / "c4.cab" / "net.sys",
+                     std::ios::binary);
+    const std::string got(std::istreambuf_iterator<char>(in), {});
+    EXPECT_EQ(got, want["p/c4.cab|drivers/x64/net.sys"]);
+  }
   fs::remove_all(dir);
 }
 

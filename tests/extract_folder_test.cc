@@ -78,23 +78,38 @@ std::map<std::string, std::string> Tree(const fs::path& root) {
   return out;
 }
 
+// `p` in a form std::filesystem can use even past MAX_PATH. On Windows that
+// is the "\\?\" form; elsewhere `p` is returned as it is.
+fs::path LongPath(const fs::path& p) {
+#if defined(_WIN32)
+  return fs::path(L"\\\\?\\" + fs::absolute(p).make_preferred().wstring());
+#else
+  return p;
+#endif
+}
+
 class ExtractFolderTest : public ::testing::Test {
  protected:
   void SetUp() override {
     const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
     root_ = fs::temp_directory_path() / "fbme_folder_test" / info->name();
-    fs::remove_all(root_);
+    fs::remove_all(LongPath(root_));
     fs::create_directories(root_);
     out_ = root_ / "out";
   }
   void TearDown() override {
     // Read-only files from permission tests must be deletable.
+    // Some tests leave paths longer than MAX_PATH. Step with an error code:
+    // a range-for would throw from operator++.
+    const fs::path root = LongPath(root_);
     std::error_code ec;
-    for (const auto& e : fs::recursive_directory_iterator(root_, ec)) {
-      fs::permissions(e.path(), fs::perms::owner_all, fs::perm_options::add,
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end;
+         it.increment(ec)) {
+      fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add,
                       ec);
+      ec.clear();  // Keep walking even if one file refused.
     }
-    fs::remove_all(root_, ec);
+    fs::remove_all(root, ec);
   }
 
   Manifest Run(const std::vector<std::vector<uint8_t>*>& zips,
@@ -245,7 +260,7 @@ TEST_F(ExtractFolderTest, LongPathsAndWindowsNames) {
   fs::path on_disk = std::string(longest->disk_path);
 #if defined(_WIN32)
   // std::filesystem needs the long-path form itself.
-  on_disk = fs::path(L"\\\\?\\" + on_disk.make_preferred().wstring());
+  on_disk = LongPath(on_disk);
 #endif
   EXPECT_EQ(fs::file_size(on_disk), 8u);
   for (const char* name : {"CON.sys", "dir/nul", "trailing."}) {

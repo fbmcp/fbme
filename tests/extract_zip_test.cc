@@ -405,9 +405,12 @@ TEST(ExtractZipTest, JsonAndCsvExport) {
   const auto path =
       std::filesystem::temp_directory_path() / "fbme_manifest_test.json";
   ASSERT_TRUE(m.WriteJson(path.string()).ok());
-  std::ifstream in(path);
-  const std::string read((std::istreambuf_iterator<char>(in)),
-                         std::istreambuf_iterator<char>());
+  std::string read;
+  {
+    // Closed before remove: Windows cannot delete a file that is open.
+    std::ifstream in(path, std::ios::binary);
+    read.assign(std::istreambuf_iterator<char>(in), {});
+  }
   std::filesystem::remove(path);
   EXPECT_EQ(read, json);
 }
