@@ -1,4 +1,5 @@
-// End-to-end tests of the nested kinds: kZipWithCab and kCabWithZip, with
+// End-to-end tests of the nested kinds: kZipWithCab, kCabWithZip and
+// kCabWithCab, with
 // inner archives read in place (stored in one piece) or decoded into
 // memory, in all three output modes.
 
@@ -229,6 +230,72 @@ TEST(ExtractNestedTest, CabWithZip) {
   }
 }
 
+TEST(ExtractNestedTest, CabWithCab) {
+  for (const CabCompression outer :
+       {CabCompression::kNone, CabCompression::kMszip, CabCompression::kLzx}) {
+    SCOPED_TRACE(static_cast<int>(outer));
+    CabFolderSpec f;
+    f.compression = outer;
+    f.lzx.window_bits = 17;
+    f.files = {{.name = "payload\\a.cab", .data = MakeCab(CabCompression::kNone, 21)},
+               {.name = "payload\\b.CAB", .data = MakeCab(CabCompression::kLzx, 22)},
+               {.name = "drivers\\x64\\direct.sys", .data = "never"},
+               {.name = "readme.txt", .data = "x"}};
+    const auto cab = CabBuilder::Build({f});
+    std::map<std::string, std::string> want;
+    AddExpected(want, "payload/a.cab", 21);
+    AddExpected(want, "payload/b.CAB", 22);
+    EXPECT_EQ(Delivered(ArchiveKind::kCabWithCab, cab), want);
+    EXPECT_EQ(
+        Delivered(ArchiveKind::kCabWithCab, cab,
+                  {.parallel = false, .whole_file = false, .chunk_size = 4096}),
+        want);
+
+    Context ctx;
+    const Manifest m = Extract(
+        ctx, NestedRequest(ArchiveKind::kCabWithCab, cab, Output::Locations()));
+    ASSERT_EQ(m.size(), 4u);
+    for (const FileRecord& r : m) {
+      ASSERT_TRUE(r.status.ok()) << r.path;
+      ASSERT_NE(r.inner, nullptr);
+      EXPECT_EQ(r.archive_kind, DetectedKind::kCab);
+      EXPECT_EQ(r.inner->kind, DetectedKind::kCab);
+      // Only a CAB in one piece of a stored folder is read in place.
+      const bool in_place =
+          outer == CabCompression::kNone &&
+          r.inner->location.kind == LocationKind::kPhysicalRaw;
+      EXPECT_EQ(r.location.kind == LocationKind::kNested, !in_place) << r.path;
+    }
+  }
+}
+
+TEST(ExtractNestedTest, CabWithCabInPlace) {
+  // A small stored inner CAB fits one block of a stored outer folder, so
+  // it is read in place and its files' offsets point into the outer CAB.
+  CabFolderSpec inner;
+  inner.compression = CabCompression::kNone;
+  inner.files = {{.name = "drivers\\x64\\tiny.sys", .data = Text(2000, 31)}};
+  CabFolderSpec f;
+  f.compression = CabCompression::kNone;
+  f.files = {{.name = "tiny.cab", .data = AsString(CabBuilder::Build({inner}))}};
+  const auto cab = CabBuilder::Build({f});
+  Context ctx;
+  const Manifest m = Extract(
+      ctx, NestedRequest(ArchiveKind::kCabWithCab, cab, Output::Locations()));
+  ASSERT_EQ(m.size(), 1u);
+  const FileRecord& r = m[0];
+  ASSERT_TRUE(r.status.ok());
+  ASSERT_EQ(r.inner->location.kind, LocationKind::kPhysicalRaw);
+  ASSERT_NE(r.location.kind, LocationKind::kNested);
+  ASSERT_TRUE(r.location.directly_readable);
+  std::string bytes;
+  for (const ByteRange& br : r.location.ranges) {
+    bytes.append(reinterpret_cast<const char*>(cab.data() + br.offset),
+                 br.length);
+  }
+  EXPECT_EQ(bytes, inner.files[0].data);
+}
+
 TEST(ExtractNestedTest, FindingInnerArchives) {
   const std::string cab = MakeCab(CabCompression::kMszip, 7);
   const std::vector<uint8_t> zip = ZipBuilder::Build({
@@ -366,6 +433,18 @@ TEST(ExtractNestedTest, NoInnerArchiveAndKindFilter) {
   m = Extract(
       ctx, NestedRequest(ArchiveKind::kCabWithZip, zip, Output::Locations()));
   EXPECT_EQ(m[0].status.code(), StatusCode::kSkippedKindMismatch);
+  m = Extract(
+      ctx, NestedRequest(ArchiveKind::kCabWithCab, zip, Output::Locations()));
+  EXPECT_EQ(m[0].status.code(), StatusCode::kSkippedKindMismatch);
+  // A CAB with no CAB inside: the record names the outer kind.
+  const auto cab = CabBuilder::Build(
+      {{.compression = CabCompression::kMszip,
+        .files = {{.name = "a.txt", .data = "x"}}}});
+  m = Extract(
+      ctx, NestedRequest(ArchiveKind::kCabWithCab, cab, Output::Locations()));
+  ASSERT_EQ(m.size(), 1u);
+  EXPECT_EQ(m[0].status.code(), StatusCode::kNoInnerArchive);
+  EXPECT_EQ(m[0].archive_kind, DetectedKind::kCab);
   Request req =
       NestedRequest(ArchiveKind::kZipWithCab, zip, Output::Locations());
   req.cancel.Cancel();
@@ -410,6 +489,12 @@ TEST(ExtractNestedTest, FromC) {
   EXPECT_EQ(r.inner_archive_range_count, 1u);
   fbme_manifest_free(m);
   req.inner_detect = 5;
+  EXPECT_EQ(fbme_extract(ctx, &req, &m), FBME_INVALID_ARGUMENT);
+  req.inner_detect = FBME_INNER_BY_EXTENSION;
+  req.kind = FBME_KIND_CAB_WITH_CAB;  // A ZIP input: skipped, not rejected.
+  ASSERT_EQ(fbme_extract(ctx, &req, &m), FBME_OK);
+  fbme_manifest_free(m);
+  req.kind = FBME_KIND_CAB_WITH_CAB + 1;
   EXPECT_EQ(fbme_extract(ctx, &req, &m), FBME_INVALID_ARGUMENT);
   fbme_context_destroy(ctx);
   fs::remove(path);

@@ -37,7 +37,7 @@ req.output = fbme::Output::ToFolder("out");
 
 | | |
 |---|---|
-| Archive kinds | `kZip`, `kCab`, `kZipWithCab`, `kCabWithZip`: all done |
+| Archive kinds | `kZip`, `kCab`, `kZipWithCab`, `kCabWithZip`, `kCabWithCab`: all done |
 | ZIP methods | Stored, Deflate (libdeflate), Deflate64: all done |
 | CAB methods | Stored, MSZIP, LZX (all window sizes, E8): all done. Quantum is not supported. Files split across a multi-cabinet set are reported as `kMissingCabinet`. |
 | Platforms | macOS ARM64, Windows x86-64 |

@@ -17,8 +17,12 @@ Context::Effective Resolve(const ContextOptions& options) {
   const internal::Caps caps = internal::ResolveCaps(
       options.threads, options.max_open_archives, options.max_active_archives,
       options.max_inner_archives, cpu);
+  const internal::CpuLimit cpu_limit =
+      internal::ApplyCpuLimit(caps.threads, options.max_cpu_percent, cpu);
   Context::Effective e;
-  e.threads = caps.threads;
+  e.threads = cpu_limit.threads;
+  e.max_cpu_percent = cpu_limit.percent;
+  e.busy_cores = cpu_limit.busy_cores;
   e.max_open_archives = caps.open_archives;
   e.max_active_archives = caps.active_archives;
   e.max_inner_archives = caps.inner_archives;
@@ -37,7 +41,7 @@ Context::Effective Resolve(const ContextOptions& options) {
 
 Context::Impl::Impl(const ContextOptions& options)
     : effective(Resolve(options)),
-      pool(effective.threads),
+      pool(effective.threads, effective.busy_cores),
       open_archives(effective.max_open_archives),
       active_archives(effective.max_active_archives),
       inner_archives(effective.max_inner_archives),

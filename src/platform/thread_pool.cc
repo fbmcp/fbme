@@ -41,8 +41,11 @@ void WaitForChange(const std::atomic<uint32_t>& epoch, uint32_t seen) {
 
 }  // namespace
 
-ThreadPool::ThreadPool(int parallelism) {
+ThreadPool::ThreadPool(int parallelism, double max_busy_cores) {
   const int n = std::clamp(parallelism, 1, kHardMaxThreads);
+  if (max_busy_cores > 0 && max_busy_cores < n) {
+    governor_ = std::make_unique<CpuGovernor>(max_busy_cores);
+  }
   workers_.reserve(static_cast<size_t>(n - 1));
   for (int i = 1; i < n; ++i) {
     workers_.emplace_back([this, i] { WorkerLoop(i); });
@@ -59,10 +62,20 @@ ThreadPool::~ThreadPool() {
 int ThreadPool::CurrentWorkerIndex() { return current_worker_index; }
 
 void ThreadPool::RunJobs(Batch& batch) {
+  if (governor_ == nullptr) {
+    for (;;) {
+      const size_t i = batch.next.fetch_add(1, std::memory_order_relaxed);
+      if (i >= batch.count) return;
+      batch.invoke(batch.context, i);
+    }
+  }
   for (;;) {
     const size_t i = batch.next.fetch_add(1, std::memory_order_relaxed);
     if (i >= batch.count) return;
+    governor_->Wait();
+    const CpuGovernor::Clock::time_point start = CpuGovernor::Clock::now();
     batch.invoke(batch.context, i);
+    governor_->Charge(CpuGovernor::Clock::now() - start);
   }
 }
 

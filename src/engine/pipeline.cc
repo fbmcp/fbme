@@ -26,6 +26,7 @@ bool ProcessesKind(ArchiveKind kind, DetectedKind detected) {
       return detected == DetectedKind::kZip;
     case ArchiveKind::kCab:
     case ArchiveKind::kCabWithZip:
+    case ArchiveKind::kCabWithCab:
       return detected == DetectedKind::kCab;
   }
   return false;

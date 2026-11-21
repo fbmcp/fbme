@@ -20,6 +20,7 @@ All three modes give you a `Manifest` at the end, with one record per file. The 
 | `kCab` | CAB files | Directly inside each CAB |
 | `kZipWithCab` | ZIP files | Inside the CABs found in each ZIP |
 | `kCabWithZip` | CAB files | Inside the ZIPs found in each CAB |
+| `kCabWithCab` | CAB files | Inside the CABs found in each CAB |
 
 Examples in this guide:
 - C++: [one request](#one-request-in-c), [reading the bytes yourself from locations](#reading-the-bytes-yourself-c), [callback mode](#getting-the-bytes-callback-mode), [folder mode](#writing-files-to-disk-folder-mode).
@@ -152,7 +153,7 @@ A CAB stores its files in **folders**: one compressed stream each, with the file
 
 ### Archives inside archives
 
-`kZipWithCab` takes ZIP inputs and matches the files **inside the CABs** found in each ZIP. `kCabWithZip` does the reverse. Files sitting directly in the outer archive are never matched. Nesting is one level deep: a CAB inside a CAB inside a ZIP is just a file.
+`kZipWithCab` takes ZIP inputs and matches the files **inside the CABs** found in each ZIP. `kCabWithZip` does the reverse. `kCabWithCab` takes CAB inputs and matches the files inside the CABs found in each CAB. Files sitting directly in the outer archive are never matched. Nesting is one level deep: a CAB inside a CAB inside a CAB is just a file.
 
 ```cpp
 fbme::Request req{
@@ -167,7 +168,7 @@ fbme::Request req{
 
 - **Finding the inner archives.** By default only entries named `*.cab` (or `*.zip`) are candidates, and each must start with the right magic bytes. `inner_detect = fbme::InnerDetect::kMagicAll` looks at the first bytes of every entry instead, which finds misnamed ones but costs a small decode per entry.
 - **Every record says where it came from:** `record.inner` names the inner archive (`path`, `kind`, how it is stored, its own `location`).
-- **Locations.** An inner archive stored in one piece (a stored CAB in a ZIP, or a ZIP in one piece of a stored CAB folder) is read in place, so its files get plain locations in the outer file. Otherwise `location.kind` is `kNested`: the ranges count from the start of the *decoded* inner archive, and `location.inner_kind` says what kind of location they are.
+- **Locations.** An inner archive stored in one piece (a stored CAB in a ZIP, or a ZIP or CAB in one piece of a stored CAB folder) is read in place, so its files get plain locations in the outer file. Otherwise `location.kind` is `kNested`: the ranges count from the start of the *decoded* inner archive, and `location.inner_kind` says what kind of location they are.
 - **Folder mode,** `kPerArchive`: files go to `out/<archive>/<inner archive path>/<path>`, for example `out/drivers/payload/net.cab/net.sys`.
 - **An outer archive with no inner archive** gets one record, `kNoInnerArchive`.
 
@@ -543,7 +544,7 @@ using System.Runtime.InteropServices;
 
 namespace Fbme;
 
-public static class Kind { public const int Zip = 0, Cab = 1, ZipWithCab = 2, CabWithZip = 3; }
+public static class Kind { public const int Zip = 0, Cab = 1, ZipWithCab = 2, CabWithZip = 3, CabWithCab = 4; }
 public static class OutputMode { public const int Locations = 0, Callback = 1, Folder = 2; }
 public static class Layout { public const int PerArchive = 0, RelativeToFolder = 1, Flat = 2; }
 public static class Overwrite { public const int Replace = 0, Skip = 1, Error = 2, Rename = 3; }
@@ -950,7 +951,7 @@ var req = new Request
 {
     Archives = s.Array(new[] { @"C:\dl\drivers.zip" }, out var n),
     ArchiveCount = n,
-    Kind = Kind.ZipWithCab,             // Or Cab, CabWithZip.
+    Kind = Kind.ZipWithCab,             // Or Cab, CabWithZip, CabWithCab.
     Folder = s.Str("drivers/x64"),      // Inside the inner CABs.
     Extensions = s.Array(new[] { ".sys" }, out var e),
     ExtensionCount = e,
@@ -1001,6 +1002,29 @@ ctx.effective();  // The numbers actually used after clamping.
 - One `Context` can serve many client threads at once, and the caps apply across all of them.
 - `Request::limits` sets the safety limits: entries per archive, name length, and so on.
 - `max_inner_archives` caps the inner archives held at once (nested kinds), across all requests. Inner archives never take outer archive slots, so nested requests cannot deadlock.
+
+### CPU limit
+
+```cpp
+fbme::Context ctx({.max_cpu_percent = 90});   // keep at most 90% of all cores busy
+ctx.effective().threads;                      // the thread count it gives
+```
+
+`max_cpu_percent` is the share of all logical cores fbme may keep busy, from 1 to 100. `0` means 100 (no limit). In C, set `max_cpu_percent` in `fbme_context_options`.
+- fbme first lowers the thread count to the cores the limit allows, rounded up. On 4 cores, 90% allows 3.6 cores, so fbme keeps 4 threads.
+- The pool then pauses its threads between jobs, so that on average only 3.6 of them are busy. Over a whole run, the CPU use stays within a few percent of the limit.
+- The limit covers fbme's own threads only. It cannot hold down other programs.
+- At 100 nothing is paced and nothing is measured, so the default costs nothing.
+
+With fbmp, set the same value in both Contexts. Who does the work depends on the mode:
+
+| Mode | Whose threads do the work | Setting that matters |
+|---|---|---|
+| fbme whole-file callback → fbmp `ParseBytes` | fbme's | fbme's `max_cpu_percent` |
+| fbme locations → fbmp `Parse` | fbme's, then fbmp's, one after the other | each library's own setting |
+| fbme chunked callback → fbmp `Stream` | fbme's | fbme's `max_cpu_percent` |
+
+**A hard limit from the OS.** `max_cpu_percent` is enforced by fbme itself. If the OS must enforce a limit for the whole process, set it in your application: on Windows, put the process in a Job Object with `JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP`. macOS has no such limit, so use `max_cpu_percent` there. fbme never sets these itself, because they affect the whole host process.
 
 ## Benchmark
 

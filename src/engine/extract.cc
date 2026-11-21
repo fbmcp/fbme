@@ -144,14 +144,15 @@ Manifest Extract(Context& context, const Request& request) {
   RequestState state(request, *matcher, ctx, whole_file_limit, sink, parallel);
 
   const bool nested = request.kind == ArchiveKind::kZipWithCab ||
-                      request.kind == ArchiveKind::kCabWithZip;
+                      request.kind == ArchiveKind::kCabWithZip ||
+                      request.kind == ArchiveKind::kCabWithCab;
   std::optional<Matcher> candidates;
   if (nested) {
     // Inner archives: "*.cab" / "*.zip" names, or every file.
     Match m;
     if (request.inner_detect == InnerDetect::kExtensionThenMagic) {
       m = Match::Ext(
-          {request.kind == ArchiveKind::kZipWithCab ? ".cab" : ".zip"});
+          {request.kind == ArchiveKind::kCabWithZip ? ".zip" : ".cab"});
     }
     Result<Matcher> c = Matcher::Create(request.inner_folder, m, true);
     if (!c.ok()) return ManifestBuilder::Error(c.status());

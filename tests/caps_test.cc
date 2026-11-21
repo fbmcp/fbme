@@ -59,5 +59,29 @@ TEST(CapsTest, DetectedCpuHasAtLeastOneCore) {
 #endif
 }
 
+TEST(CapsTest, CpuLimitLowersThreads) {
+  CpuInfo cpu = Cpu(4);
+  cpu.logical_cpus = 4;
+  // No limit: threads as given, no pacing.
+  CpuLimit l = ApplyCpuLimit(8, 100, cpu);
+  EXPECT_EQ(l.threads, 8);
+  EXPECT_EQ(l.busy_cores, 0.0);
+  // 90% of 4 cores is 3.6: 4 threads, paced.
+  l = ApplyCpuLimit(4, 90, cpu);
+  EXPECT_EQ(l.threads, 4);
+  EXPECT_EQ(l.percent, 90);
+  EXPECT_DOUBLE_EQ(l.busy_cores, 3.6);
+  l = ApplyCpuLimit(8, 50, cpu);
+  EXPECT_EQ(l.threads, 2);
+  EXPECT_DOUBLE_EQ(l.busy_cores, 2.0);
+  EXPECT_EQ(ApplyCpuLimit(4, 1, cpu).threads, 1);
+  // Fewer threads than the limit allows: kept.
+  EXPECT_EQ(ApplyCpuLimit(2, 75, cpu).threads, 2);
+  // 0 and negative mean 100; above 100 is clamped.
+  EXPECT_EQ(ApplyCpuLimit(4, 0, cpu).percent, 100);
+  EXPECT_EQ(ApplyCpuLimit(4, -1, cpu).percent, 100);
+  EXPECT_EQ(ApplyCpuLimit(4, 300, cpu).percent, 100);
+}
+
 }  // namespace
 }  // namespace fbme::internal

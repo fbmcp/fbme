@@ -58,12 +58,14 @@ enum class ArchiveKind : uint8_t {
   kCab,         // CAB inputs; match files directly in each CAB.
   kZipWithCab,  // ZIP inputs; match files inside the CABs found in the ZIP.
   kCabWithZip,  // CAB inputs; match files inside the ZIPs found in the CAB.
+  kCabWithCab,  // CAB inputs; match files inside the CABs found in the CAB.
 };
 
 // What an input turned out to be, from its magic bytes.
 enum class DetectedKind : uint8_t { kUnknown, kZip, kCab };
 
-// How inner archives are found for kZipWithCab and kCabWithZip.
+// How inner archives are found for the nested kinds (kZipWithCab,
+// kCabWithZip, kCabWithCab).
 enum class InnerDetect : uint8_t {
   kExtensionThenMagic,  // Only "*.cab" / "*.zip" names, confirmed by magic.
   kMagicAll,            // Peek at every entry's first bytes.
@@ -509,6 +511,11 @@ struct ContextOptions {
   int max_active_archives = 0;  // Default 4, at most 8.
   int max_inner_archives = 0;   // Default 4, at most 8.
   uint64_t memory_budget = 0;   // Default: 25% of RAM, at most 16 GB.
+  // Share of all logical cores this Context may keep busy, 1-100. 0 means
+  // 100; larger values are clamped to 100. It caps fbme's own threads only,
+  // not other programs. Below 100 it lowers the thread count and paces the
+  // threads.
+  int max_cpu_percent = 100;
   WorkloadHint hint;
 };
 
@@ -522,7 +529,9 @@ class FBME_API Context {
     int max_active_archives = 0;
     int max_inner_archives = 0;
     uint64_t memory_budget = 0;
-    bool clamped = false;  // A requested value was lowered.
+    int max_cpu_percent = 100;
+    double busy_cores = 0;  // Average busy threads allowed; 0: no limit.
+    bool clamped = false;   // A requested value was lowered.
   };
 
   explicit Context(const ContextOptions& options = {});

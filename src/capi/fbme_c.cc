@@ -164,6 +164,7 @@ int fbme_context_create(const fbme_context_options* options,
   cpp.max_active_archives = o.max_active_archives;
   cpp.max_inner_archives = o.max_inner_archives;
   cpp.memory_budget = o.memory_budget;
+  cpp.max_cpu_percent = o.max_cpu_percent;
   *out = new (std::nothrow) fbme_context(cpp);
   return *out == nullptr ? FBME_OUT_OF_MEMORY : FBME_OK;
 }
@@ -191,7 +192,7 @@ int fbme_extract(fbme_context* context, const fbme_request* request,
   std::memcpy(&r, request, UsableSize(request));
   const bool callback = r.output == FBME_OUTPUT_CALLBACK;
   const bool folder = r.output == FBME_OUTPUT_FOLDER;
-  if (r.kind < FBME_KIND_ZIP || r.kind > FBME_KIND_CAB_WITH_ZIP ||
+  if (r.kind < FBME_KIND_ZIP || r.kind > FBME_KIND_CAB_WITH_CAB ||
       (r.output != FBME_OUTPUT_LOCATIONS && !callback && !folder) ||
       (callback && r.callback == nullptr) ||
       (folder &&

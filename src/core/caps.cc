@@ -38,4 +38,16 @@ Caps ResolveCaps(int threads, int open_archives, int active_archives,
   return caps;
 }
 
+CpuLimit ApplyCpuLimit(int threads, int percent, const CpuInfo& cpu) {
+  CpuLimit l;
+  l.percent = percent <= 0 ? 100 : std::min(percent, 100);
+  l.threads = std::max(threads, 1);
+  if (l.percent < 100) {
+    const int logical = std::max(cpu.logical_cpus, 1);
+    l.threads = std::clamp((logical * l.percent + 99) / 100, 1, l.threads);
+    l.busy_cores = logical * l.percent / 100.0;
+  }
+  return l;
+}
+
 }  // namespace fbme::internal

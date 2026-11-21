@@ -12,7 +12,7 @@ A client sends one request: a list of archives, the archive kind to process, a s
 |---|---|
 | `include/fbme/` | Public API: `fbme.h` (C++), `fbme_c.h` (C), `status.h` (`Status`, `Result<T>`), `export.h` |
 | `src/core/` | Platform-independent building blocks: arena, slot ring, scratch planner, bit readers, caps, text (code pages, UTF-8, DOS time) |
-| `src/platform/` | OS layer: virtual memory, files (reading and writing), CPU detection, thread pool, fair semaphore. `_posix.cc` and `_win.cc` hold the OS-specific code. |
+| `src/platform/` | OS layer: virtual memory, files (reading and writing), CPU detection, thread pool, CPU governor, fair semaphore. `_posix.cc` and `_win.cc` hold the OS-specific code. |
 | `src/codecs/` | Decoders and checksums: fbme's inflater (Deflate, Deflate64, streaming, MSZIP history), the LZX decoder, the libdeflate wrapper, CRC-32 |
 | `src/formats/` | Archive structures: kind detection; ZIP end record / central directory / extras / local headers; CAB header / folders / files / data blocks and the block checksum |
 | `src/engine/` | The request pipeline: Context, matcher and globs, sources, Extract and its scheduler, ZIP and CAB archives, the nested kinds and streamed inner ZIPs, entry names, file delivery (`FileSink`), folder output and output paths, scratch pool, Manifest |
@@ -200,14 +200,14 @@ Folder output runs in two steps per window.
 
 ## Nested kinds (`src/engine/nested.cc`, `src/engine/zip_stream.h`)
 
-`kZipWithCab` matches files inside the CABs found in each ZIP, and `kCabWithZip` the reverse. Nesting is exactly one level.
+`kZipWithCab` matches files inside the CABs found in each ZIP, `kCabWithZip` the reverse, and `kCabWithCab` files inside the CABs found in each CAB. Nesting is exactly one level.
 
 For each window of outer archives:
 
 1. **Find the candidates.** The outer directories are read with a second matcher: `*.cab` / `*.zip` names below `inner_folder` (or, with `kMagicAll`, every file). With `kMagicAll`, compressed candidates are decoded just far enough to read 8 bytes, in one pass per outer archive.
 2. **Take inner slots.** Candidates go in batches of at most `max_inner_archives`, and a batch takes that many slots of the Context's inner semaphore at once. Inner slots are separate from the outer ones, so nested requests cannot deadlock.
 3. **Open each inner archive** in one of three ways:
-   - **In place.** An inner archive stored in one piece of the outer file (a stored CAB in a ZIP, or a ZIP in one piece of a stored CAB folder) becomes a slice of the outer source. Nothing is copied. Its records' offsets are then **folded** into the outer file, so they are plain locations there.
+   - **In place.** An inner archive stored in one piece of the outer file (a stored CAB in a ZIP, or a ZIP or CAB in one piece of a stored CAB folder) becomes a slice of the outer source. Nothing is copied. Its records' offsets are then **folded** into the outer file, so they are plain locations there.
    - **Decoded into memory** ("materialized"), up to `Limits::max_inner_archive`. Its size counts against `max_total_output`, so a small outer archive cannot hide a huge one. Its records become `kNested`: their ranges count from the start of the decoded inner archive.
    - **Streamed** (`kCabWithZip` with `InnerZipMode::kStream`, the default): see below.
 4. **Check the magic.** A candidate that does not start like the inner kind is a file with a misleading name, and is dropped without a record.
@@ -315,6 +315,17 @@ More threads or more open archives stop helping past a small number, so every co
 - **Several client threads may call it at once.** Workers serve the oldest batch first. Nested calls from inside a job work and don't deadlock.
 - **Idle workers spin briefly (~20–50 µs), then sleep** on an atomic wait. Streams of short batches therefore don't pay a thread wake-up each time.
 - **Lifetime rule:** a batch lives on the caller's stack. A worker's last touch of a batch is one atomic decrement. All waiting and waking uses counters that belong to the pool, so a worker never touches a batch after the caller may have returned.
+
+### CPU limit (`src/core/caps.h`, `src/platform/cpu_governor.h`)
+`ContextOptions::max_cpu_percent` works in two steps:
+1. **Fewer threads.** `ApplyCpuLimit` lowers the thread count to `ceil(logical cores × percent / 100)`, the caller included.
+2. **Pacing.** The thread count alone overshoots: 90% of 4 cores is 3.6 cores, but only 3 or 4 threads can run. So the pool shares a credit of CPU time between its threads:
+   - The credit grows with wall time at 3.6 core-seconds per second, up to 100 ms worth. So idle time can't be saved up for a long burst.
+   - Each job's run time is taken from the credit. A thread that finds the credit below zero sleeps until it is back at zero.
+   - Jobs are file groups of at most 4 MB, so the pauses are short, with no checks inside the decoders.
+   - Run time is wall time around each job, measured with a steady clock, the same on every OS. Time a job spends waiting (I/O, page faults) counts as busy, so the real CPU use can only be lower than the limit.
+
+At 100% the pool has no governor, so the default path is unchanged. fbmp uses the same governor (`fbmp/src/platform/cpu_governor.h`). On the 1,000-archive test (Apple M4, 10 logical cores, whole-file callbacks into fbmp), a 36% limit (3.6 cores) gave 3.62 busy cores and 6.1 s instead of 5.7 s. A 15% limit gave 1.51 busy cores.
 
 ### CPU detection (`src/platform/cpu.h`)
 CPU features and core counts are detected once.
@@ -437,7 +448,7 @@ The training workload covers every decoder and output mode. It is synthetic, so 
   - all limits;
   - memory, `pread` and map inputs;
   - 8 client threads sharing one Context.
-- **Nested kinds:** `tests/extract_nested_test.cc` covers stored and deflated CABs in ZIPs, CAB-with-ZIP, folded and nested locations (decoded and checked by the test), finding inner archives by name and by magic, inner archives that fail, the output limit, more inner archives than `max_inner_archives`, folder output and the C API.
+- **Nested kinds:** `tests/extract_nested_test.cc` covers stored and deflated CABs in ZIPs, CAB-with-ZIP, CABs in CABs (in place and decoded), folded and nested locations (decoded and checked by the test), finding inner archives by name and by magic, inner archives that fail, the output limit, more inner archives than `max_inner_archives`, folder output and the C API.
 - **Streamed inner ZIPs:** `tests/zip_stream_test.cc` requires the same files, statuses, sizes, CRCs, locations, attributes and times as the materialized path. It covers:
   - stored, Deflate and Deflate64 entries, empty files, data descriptors with and without signature, files much bigger than one piece, and three inner ZIPs in two CAB folders;
   - Stored, MSZIP and LZX folders, in whole-file, small-chunk and serial delivery;
@@ -454,7 +465,7 @@ The training workload covers every decoder and output mode. It is synthetic, so 
   - `fbme_inflate_fuzzer` checks the inflater against libdeflate, and streaming against whole-buffer decoding.
   - `fbme_lzx_fuzzer` decodes the same LZX stream twice, once skipping frames as a CAB folder job does. Both runs must give the same statuses and the same bytes.
   - `fbme_zip_fuzzer` runs whole requests (locations, whole files, chunks) on arbitrary input, also as the outer archive of `kZipWithCab`. It checks that ranges stay inside the input, and that every file reported OK arrived complete with the right CRC.
-  - `fbme_cab_fuzzer` does the same for kind `kCab`. CAB has no CRC, so it checks that every file reported OK arrived exactly once and complete. For `kCabWithZip` it runs both inner ZIP modes: every file that streaming reports OK must also be OK, with the same size and CRC, when the inner ZIP is decoded into memory.
+  - `fbme_cab_fuzzer` does the same for kind `kCab`. CAB has no CRC, so it checks that every file reported OK arrived exactly once and complete. It also runs `kCabWithCab`. For `kCabWithZip` it runs both inner ZIP modes: every file that streaming reports OK must also be OK, with the same size and CRC, when the inner ZIP is decoded into memory.
   - `fbme_path_fuzzer` checks output path cleaning (a path that passes is relative, made of safe parts, and stays the same when cleaned again). It also checks the matcher's fast path against a slow, plain version of the same rules, so the fast path can never reject a true match.
   - `fbme_make_seeds` writes seed inputs with the test writers. These include CABs that hold ZIPs with data descriptors, lying local headers, and Stored entries with bit 3. Random bytes would almost never form such inputs.
   - On macOS the targets are compiled with Apple clang's coverage flags and linked with Homebrew LLVM's libFuzzer runtime.

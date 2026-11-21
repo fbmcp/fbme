@@ -1,6 +1,7 @@
 #include "src/platform/thread_pool.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <numeric>
 #include <set>
@@ -8,6 +9,11 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/platform/cpu.h"
+
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
 
 namespace fbme::internal {
 namespace {
@@ -91,6 +97,50 @@ TEST(ThreadPoolTest, ManyTinyBatches) {
   }
   EXPECT_EQ(total.load(), 60000);
 }
+
+TEST(ThreadPoolTest, GovernedOnlyWhenCapIsBelowThreads) {
+  EXPECT_FALSE(ThreadPool(4).governed());
+  EXPECT_FALSE(ThreadPool(4, 4.0).governed());
+  EXPECT_FALSE(ThreadPool(2, 3.6).governed());
+  EXPECT_TRUE(ThreadPool(4, 3.6).governed());
+}
+
+#if !defined(_WIN32)
+double ProcessCpuSeconds() {
+  rusage u{};
+  getrusage(RUSAGE_SELF, &u);
+  return static_cast<double>(u.ru_utime.tv_sec + u.ru_stime.tv_sec) +
+         static_cast<double>(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6;
+}
+
+// Four threads capped at 1.5 cores: the measured CPU use stays near 1.5,
+// and every job still runs once.
+TEST(ThreadPoolTest, GovernorCapsMeasuredCpu) {
+  if (GetCpuInfo().logical_cpus < 4) GTEST_SKIP();
+  constexpr double kCores = 1.5;
+  ThreadPool pool(4, kCores);
+  ASSERT_TRUE(pool.governed());
+  std::vector<std::atomic<int>> hits(400);
+  auto spin = [&](size_t i) {
+    // About 2 ms of work, like one file group.
+    const auto end =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+    while (std::chrono::steady_clock::now() < end) {
+    }
+    hits[i].fetch_add(1);
+  };
+  const double cpu0 = ProcessCpuSeconds();
+  const auto wall0 = std::chrono::steady_clock::now();
+  pool.ParallelFor(hits.size(), spin);
+  const double wall = std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - wall0)
+                          .count();
+  const double busy = (ProcessCpuSeconds() - cpu0) / wall;
+  EXPECT_LE(busy, kCores * 1.1) << "wall " << wall;
+  EXPECT_GE(busy, kCores * 0.7) << "wall " << wall;
+  for (auto& h : hits) EXPECT_EQ(h.load(), 1);
+}
+#endif
 
 }  // namespace
 }  // namespace fbme::internal

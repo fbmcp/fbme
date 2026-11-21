@@ -1,5 +1,5 @@
-// kZipWithCab and kCabWithZip (plan §7): files inside the inner archives
-// found in each outer archive. Nesting is exactly one level.
+// kZipWithCab, kCabWithZip and kCabWithCab (plan §7): files inside the
+// inner archives found in each outer archive. Nesting is exactly one level.
 //
 // For each window of outer archives:
 //   1. Read the outer directories with the candidate matcher ("*.cab" /
@@ -149,9 +149,12 @@ class NestedWindow {
         candidate_matcher_(candidates),
         results_(results),
         first_input_(first_input),
-        inner_kind_(state.request.kind == ArchiveKind::kZipWithCab
-                        ? DetectedKind::kCab
-                        : DetectedKind::kZip),
+        outer_kind_(state.request.kind == ArchiveKind::kZipWithCab
+                        ? DetectedKind::kZip
+                        : DetectedKind::kCab),
+        inner_kind_(state.request.kind == ArchiveKind::kCabWithZip
+                        ? DetectedKind::kZip
+                        : DetectedKind::kCab),
         by_extension_(state.request.inner_detect ==
                       InnerDetect::kExtensionThenMagic),
         streams_(state.request.kind == ArchiveKind::kCabWithZip &&
@@ -188,6 +191,7 @@ class NestedWindow {
   const Matcher& candidate_matcher_;
   std::span<ArchiveResult> results_;
   const size_t first_input_;
+  const DetectedKind outer_kind_;
   const DetectedKind inner_kind_;
   const bool by_extension_;
   const bool streams_;
@@ -218,9 +222,7 @@ void NestedWindow::Run() {
     if (r.processed && r.records.empty() && r.inner.empty() &&
         source.has_value()) {
       r.records.push_back(ArchiveRecord(StoreString(r.arena, source->name()),
-                                        inner_kind_ == DetectedKind::kCab
-                                            ? DetectedKind::kZip
-                                            : DetectedKind::kCab,
+                                        outer_kind_,
                                         Status(StatusCode::kNoInnerArchive)));
     }
   }

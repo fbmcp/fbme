@@ -88,6 +88,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   nested.limits = req.limits;
   nested.limits.max_inner_archive = 4 << 20;
   Check(fbme::Extract(*ctx, nested), size, nullptr);
+  // CABs inside the CAB, read in place or decoded into memory.
+  nested.kind = fbme::ArchiveKind::kCabWithCab;
+  Check(fbme::Extract(*ctx, nested), size, nullptr);
+  nested.kind = fbme::ArchiveKind::kCabWithZip;
   std::multiset<std::tuple<std::string, uint64_t, uint32_t>> ok[2];
   bool limited = false;
   for (fbme::InnerZipMode mode :

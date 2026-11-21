@@ -37,6 +37,20 @@ struct Caps {
 Caps ResolveCaps(int threads, int open_archives, int active_archives,
                  int inner_archives, const CpuInfo& cpu);
 
+// A CPU limit: the share of all logical cores a Context may keep busy.
+struct CpuLimit {
+  int threads = 1;
+  int percent = 100;
+  // Average busy threads allowed (logical cores × percent / 100); 0 when
+  // there is no limit.
+  double busy_cores = 0;
+};
+
+// `percent` <= 0 means 100; larger values are clamped to 100. Below 100 the
+// thread count is lowered to ceil(logical cores × percent / 100); the pool
+// paces the threads for the fraction.
+CpuLimit ApplyCpuLimit(int threads, int percent, const CpuInfo& cpu);
+
 }  // namespace fbme::internal
 
 #endif  // FBME_SRC_CORE_CAPS_H_

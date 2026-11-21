@@ -61,6 +61,7 @@ set(FBME_SOURCES
   src/capi/fbme_c.cc
   src/platform/cpu.cc
   src/platform/fair_semaphore.cc
+  src/platform/cpu_governor.cc
   src/platform/thread_pool.cc
 )
 if(WIN32)

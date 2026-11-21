@@ -41,7 +41,7 @@ void RunJobs(RequestState& state, std::span<ArchiveResult> results,
              std::span<std::optional<Source>> sources,
              std::span<Capture* const> captures = {}, bool may_parallel = true);
 
-// kZipWithCab and kCabWithZip (src/engine/nested.cc).
+// kZipWithCab, kCabWithZip and kCabWithCab (src/engine/nested.cc).
 void RunNested(RequestState& state, const Matcher& candidates,
                std::vector<ArchiveResult>& results);
 

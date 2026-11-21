@@ -73,7 +73,8 @@ enum {
   FBME_KIND_ZIP = 0,
   FBME_KIND_CAB = 1,
   FBME_KIND_ZIP_WITH_CAB = 2,
-  FBME_KIND_CAB_WITH_ZIP = 3
+  FBME_KIND_CAB_WITH_ZIP = 3,
+  FBME_KIND_CAB_WITH_CAB = 4
 };
 
 enum {
@@ -145,6 +146,7 @@ typedef struct fbme_context_options {
   int32_t max_active_archives; /* 0 = default. */
   int32_t max_inner_archives;  /* 0 = default. */
   uint64_t memory_budget;      /* 0 = default. */
+  int32_t max_cpu_percent;     /* 1-100; 0 = 100 (no limit). */
 } fbme_context_options;
 
 typedef struct fbme_request {

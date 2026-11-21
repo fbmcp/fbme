@@ -16,11 +16,14 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+#include "src/platform/cpu_governor.h"
 
 namespace fbme::internal {
 
@@ -29,12 +32,17 @@ class ThreadPool {
   // `parallelism` is the number of threads that work on one batch,
   // including the caller. The pool starts parallelism - 1 worker threads, so
   // 1 means "no pool, run on the caller". Values are clamped to [1, 16].
-  explicit ThreadPool(int parallelism);
+  //
+  // `max_busy_cores` > 0 caps the average number of busy threads (for a CPU
+  // limit such as 3.6 of 4 cores). Threads then pause between jobs; jobs
+  // should be short (milliseconds) for this to be smooth. 0: no cap.
+  explicit ThreadPool(int parallelism, double max_busy_cores = 0);
   ThreadPool(const ThreadPool&) = delete;
   ThreadPool& operator=(const ThreadPool&) = delete;
   ~ThreadPool();
 
   int parallelism() const { return static_cast<int>(workers_.size()) + 1; }
+  bool governed() const { return governor_ != nullptr; }
 
   // Runs fn(i) for every i in [0, count) and returns when all calls have
   // finished. `fn` must be safe to call from several threads at once.
@@ -70,12 +78,14 @@ class ThreadPool {
   };
 
   void Run(size_t count, InvokeFn invoke, void* context);
-  static void RunJobs(Batch& batch);
+  void RunJobs(Batch& batch);
   Batch* AcquireBatch();
   void ReleaseBatch(Batch& batch);
   void WorkerLoop(int index);
 
   std::vector<std::thread> workers_;
+  // Set only when the CPU cap is below the thread count.
+  std::unique_ptr<CpuGovernor> governor_;
 
   std::mutex mutex_;  // Guards the batch list.
   Batch* head_ = nullptr;
