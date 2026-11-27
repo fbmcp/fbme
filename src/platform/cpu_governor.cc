@@ -37,8 +37,7 @@ void CpuGovernor::Wait() {
 void CpuGovernor::Charge(Clock::duration busy) {
   std::lock_guard<std::mutex> lock(mutex_);
   Refill(Clock::now());
-  credit_ns_ -=
-      static_cast<double>(std::chrono::nanoseconds(busy).count());
+  credit_ns_ -= static_cast<double>(std::chrono::nanoseconds(busy).count());
 }
 
 }  // namespace fbme::internal

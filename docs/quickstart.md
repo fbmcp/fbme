@@ -1045,15 +1045,24 @@ mkdir -p corpus/cab
 
 The targets are `fbme_zip_fuzzer`, `fbme_cab_fuzzer`, `fbme_lzx_fuzzer`, `fbme_inflate_fuzzer` and `fbme_path_fuzzer`. Each takes its seeds from the folder of the same name. New inputs go into the first folder (`corpus/cab`), so the next run starts from there. A crash leaves its input in a `crash-*` file, which you can replay with `./build/fuzz/fuzz/fbme_cab_fuzzer crash-...`.
 
-## Continuous integration
+## Continuous integration and releases
 
-`.github/workflows/ci.yml` runs on every push and pull request:
-- format and clang-tidy checks;
-- the tests in the `release`, `asan` and `tsan` presets on macOS, with `cabextract` installed so the independent CAB check runs too;
-- the tests in both Windows presets;
-- one minute of every fuzz target.
+CI runs only when you push a version tag. Pushing a branch or opening a pull request runs nothing. To release, set the version in `CMakeLists.txt`, commit, then tag and push:
 
-Every night it fuzzes each target for 30 minutes and keeps the corpus between runs.
+```sh
+git tag v0.5.3
+git push origin v0.5.3
+```
+
+`.github/workflows/release.yml` then runs these stages in order, and stops at the first one that fails:
+1. It checks that the tag matches the version in `CMakeLists.txt`.
+2. It runs the CI in `.github/workflows/ci.yml`:
+   - format and clang-tidy checks;
+   - the tests in the `release`, `asan` and `tsan` presets on macOS, with `cabextract` installed so the independent CAB check runs too;
+   - the tests in both Windows presets;
+   - one minute of every fuzz target, keeping the corpus between runs.
+3. It builds, tests and packages fbme for macOS (arm64) and Windows (x64).
+4. It creates a GitHub release for the tag, with both packages and a `SHA256SUMS.txt` attached.
 
 ## Code style
 

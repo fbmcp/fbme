@@ -1,23 +1,15 @@
-# Every push and pull request: style, the test suite in release and under
-# both sanitizers on macOS, the Windows builds, and a short fuzz run.
-# Every night: a longer fuzz run that keeps its corpus between runs.
+# Style, the test suite in release and under both sanitizers on macOS, the
+# Windows builds, and a short fuzz run that keeps its corpus between runs.
+#
+# It runs only as the first stage of release.yml, when a vX.Y.Z tag is
+# pushed. Nothing else starts it.
 name: ci
 
 on:
-  # Tags are handled by release.yml.
-  push:
-    branches: ["**"]
-  pull_request:
-  schedule:
-    - cron: "17 2 * * *"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   style:
@@ -70,8 +62,7 @@ jobs:
       matrix:
         target: [zip, cab, lzx, inflate, path]
     env:
-      # Nightly runs go longer than the check on every push.
-      SECONDS_PER_TARGET: ${{ github.event_name == 'schedule' && 1800 || 60 }}
+      SECONDS_PER_TARGET: 60
     steps:
       - uses: actions/checkout@v4
       - name: Install LLVM (libFuzzer runtime)

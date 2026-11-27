@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+
 #include "src/platform/cpu.h"
 
 #if !defined(_WIN32)
@@ -132,9 +133,9 @@ TEST(ThreadPoolTest, GovernorCapsMeasuredCpu) {
   const double cpu0 = ProcessCpuSeconds();
   const auto wall0 = std::chrono::steady_clock::now();
   pool.ParallelFor(hits.size(), spin);
-  const double wall = std::chrono::duration<double>(
-                          std::chrono::steady_clock::now() - wall0)
-                          .count();
+  const double wall =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - wall0)
+          .count();
   const double busy = (ProcessCpuSeconds() - cpu0) / wall;
   EXPECT_LE(busy, kCores * 1.1) << "wall " << wall;
   EXPECT_GE(busy, kCores * 0.7) << "wall " << wall;

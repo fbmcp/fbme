@@ -1,5 +1,9 @@
-# Pushing a tag vX.Y.Z builds and tests fbme on macOS and Windows, then
-# publishes a GitHub release with one package per platform attached.
+# Pushing a tag vX.Y.Z is the only thing that runs CI. The stages:
+#   1. check the tag matches the project version (cheap, so a wrong tag
+#      fails before any macOS or Windows minutes are spent);
+#   2. the full CI in ci.yml;
+#   3. build, test and package fbme on macOS and Windows;
+#   4. publish a GitHub release with the packages and their checksums.
 name: release
 
 on:
@@ -11,7 +15,28 @@ permissions:
   contents: read
 
 jobs:
+  # The tag must match project(VERSION) in CMakeLists.txt, so the package
+  # name and the library's own version never disagree.
+  version:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches project version
+        run: |
+          cmake_version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt)
+          if [ "v$cmake_version" != "$VERSION" ]; then
+            echo "::error::Tag $VERSION does not match CMakeLists.txt version $cmake_version"
+            exit 1
+          fi
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
     strategy:
       fail-fast: true
       matrix:
@@ -42,21 +67,12 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install cabextract
 
-      # The tag must match project(VERSION) in CMakeLists.txt, so the
-      # package name and the library's own version never disagree.
-      - name: Check tag matches project version
-        run: |
-          cmake_version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt)
-          if [ "v$cmake_version" != "$VERSION" ]; then
-            echo "::error::Tag $VERSION does not match CMakeLists.txt version $cmake_version"
-            exit 1
-          fi
-
       # LTO is off so the static library holds plain object code. With LTO
       # it would hold compiler-specific bitcode that only the exact same
       # compiler version could link.
       - run: cmake --preset ${{ matrix.preset }} -DFBME_LTO=OFF
       - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+      # CI tested the default build; this tests the exact build that ships.
       - run: ctest --preset ${{ matrix.preset }} -j 4
 
       - name: Package

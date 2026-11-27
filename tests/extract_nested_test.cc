@@ -237,10 +237,11 @@ TEST(ExtractNestedTest, CabWithCab) {
     CabFolderSpec f;
     f.compression = outer;
     f.lzx.window_bits = 17;
-    f.files = {{.name = "payload\\a.cab", .data = MakeCab(CabCompression::kNone, 21)},
-               {.name = "payload\\b.CAB", .data = MakeCab(CabCompression::kLzx, 22)},
-               {.name = "drivers\\x64\\direct.sys", .data = "never"},
-               {.name = "readme.txt", .data = "x"}};
+    f.files = {
+        {.name = "payload\\a.cab", .data = MakeCab(CabCompression::kNone, 21)},
+        {.name = "payload\\b.CAB", .data = MakeCab(CabCompression::kLzx, 22)},
+        {.name = "drivers\\x64\\direct.sys", .data = "never"},
+        {.name = "readme.txt", .data = "x"}};
     const auto cab = CabBuilder::Build({f});
     std::map<std::string, std::string> want;
     AddExpected(want, "payload/a.cab", 21);
@@ -277,7 +278,8 @@ TEST(ExtractNestedTest, CabWithCabInPlace) {
   inner.files = {{.name = "drivers\\x64\\tiny.sys", .data = Text(2000, 31)}};
   CabFolderSpec f;
   f.compression = CabCompression::kNone;
-  f.files = {{.name = "tiny.cab", .data = AsString(CabBuilder::Build({inner}))}};
+  f.files = {
+      {.name = "tiny.cab", .data = AsString(CabBuilder::Build({inner}))}};
   const auto cab = CabBuilder::Build({f});
   Context ctx;
   const Manifest m = Extract(
@@ -437,9 +439,9 @@ TEST(ExtractNestedTest, NoInnerArchiveAndKindFilter) {
       ctx, NestedRequest(ArchiveKind::kCabWithCab, zip, Output::Locations()));
   EXPECT_EQ(m[0].status.code(), StatusCode::kSkippedKindMismatch);
   // A CAB with no CAB inside: the record names the outer kind.
-  const auto cab = CabBuilder::Build(
-      {{.compression = CabCompression::kMszip,
-        .files = {{.name = "a.txt", .data = "x"}}}});
+  const auto cab =
+      CabBuilder::Build({{.compression = CabCompression::kMszip,
+                          .files = {{.name = "a.txt", .data = "x"}}}});
   m = Extract(
       ctx, NestedRequest(ArchiveKind::kCabWithCab, cab, Output::Locations()));
   ASSERT_EQ(m.size(), 1u);

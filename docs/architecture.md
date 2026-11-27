@@ -470,9 +470,11 @@ The training workload covers every decoder and output mode. It is synthetic, so 
   - `fbme_make_seeds` writes seed inputs with the test writers. These include CABs that hold ZIPs with data descriptors, lying local headers, and Stored entries with bit 3. Random bytes would almost never form such inputs.
   - On macOS the targets are compiled with Apple clang's coverage flags and linked with Homebrew LLVM's libFuzzer runtime.
   - **First campaign** (phase 7, 10 minutes per target on an M4): 3.2M ZIP runs, 0.65M CAB runs (two rounds), 2.6M inflate runs, 1.2M path runs, and 1.6M LZX runs after the fix. It found one bug: an LZX tree with no codes (all lengths zero) made `LzxHuffman::Decode` follow its empty entries as a link into a second-level table, reading up to 256 KB past the table. A crafted CAB could trigger it. It is fixed, and `LzxTest.EmptyTreeFailsCleanly` keeps it fixed.
-- **Continuous integration** (`.github/workflows/ci.yml`):
-  - every push runs format and lint checks, the tests in `release`, `asan` and `tsan` on macOS (with `cabextract`), the tests in both Windows presets, and one minute of each fuzz target;
-  - every night it fuzzes each target for 30 minutes, and keeps the corpus between runs in the Actions cache.
+- **Continuous integration and release** (`.github/workflows/release.yml`, which calls `.github/workflows/ci.yml`):
+  - only a pushed `vX.Y.Z` tag starts them; branches and pull requests run nothing;
+  - the tag must match the version in `CMakeLists.txt`, or the run stops before any build;
+  - CI runs format and lint checks, the tests in `release`, `asan` and `tsan` on macOS (with `cabextract`), the tests in both Windows presets, and one minute of each fuzz target, keeping the fuzz corpus between runs in the Actions cache.
+  - if CI passes, the macOS and Windows packages are built and tested, then published as a GitHub release with a `SHA256SUMS.txt`.
 - **Sanitizers:**
   - The `asan` preset runs AddressSanitizer + UndefinedBehaviorSanitizer. The `vptr` check is off, since it needs RTTI and the library is built without it.
   - The `tsan` preset runs ThreadSanitizer.

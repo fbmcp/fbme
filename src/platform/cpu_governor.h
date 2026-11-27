@@ -27,8 +27,8 @@ class CpuGovernor {
 
   // `cores`: average busy threads allowed (> 0). `window`: how much unused
   // credit may be saved, which is also the longest burst above the limit.
-  explicit CpuGovernor(double cores, Clock::duration window =
-                                         std::chrono::milliseconds(100));
+  explicit CpuGovernor(double cores,
+                       Clock::duration window = std::chrono::milliseconds(100));
   CpuGovernor(const CpuGovernor&) = delete;
   CpuGovernor& operator=(const CpuGovernor&) = delete;
 
