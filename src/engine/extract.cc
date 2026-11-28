@@ -1,7 +1,8 @@
 // fbme::Extract: runs one request (plan §2, §3.3).
 //
-// All four kinds work in all three output modes. The nested kinds are run
-// by src/engine/nested.cc.
+// Every kind, and every format or pair of formats named by Request::format
+// and Request::inner_format, works in all three output modes. Nested
+// requests are run by src/engine/nested.cc.
 //
 // Locations mode runs one job per archive. The modes that decode work in
 // windows of up to max_active_archives archives, in input order: open and
@@ -17,17 +18,14 @@
 
 #include "fbme/fbme.h"
 #include "src/core/arena.h"
-#include "src/engine/cab_archive.h"
 #include "src/engine/context_impl.h"
 #include "src/engine/folder_output.h"
+#include "src/engine/format_registry.h"
 #include "src/engine/manifest_builder.h"
 #include "src/engine/matcher.h"
 #include "src/engine/pipeline.h"
 #include "src/engine/request_state.h"
 #include "src/engine/source.h"
-#include "src/engine/zip_archive.h"
-#include "src/formats/detect.h"
-#include "src/formats/zip.h"
 
 namespace fbme {
 
@@ -143,16 +141,54 @@ Manifest Extract(Context& context, const Request& request) {
   }
   RequestState state(request, *matcher, ctx, whole_file_limit, sink, parallel);
 
-  const bool nested = request.kind == ArchiveKind::kZipWithCab ||
-                      request.kind == ArchiveKind::kCabWithZip ||
-                      request.kind == ArchiveKind::kCabWithCab;
+  // The formats of the inputs and (nested kinds) of the inner archives:
+  // named by the request, or given by its kind.
+  std::string_view outer_name;
+  std::string_view inner_name;
+  if (!request.format.empty()) {
+    outer_name = request.format;
+    inner_name = request.inner_format;
+  } else if (!request.inner_format.empty()) {
+    return ManifestBuilder::Error(Status(StatusCode::kInvalidArgument));
+  } else {
+    switch (request.kind) {
+      case ArchiveKind::kZip:
+        outer_name = "zip";
+        break;
+      case ArchiveKind::kCab:
+        outer_name = "cab";
+        break;
+      case ArchiveKind::kZipWithCab:
+        outer_name = "zip";
+        inner_name = "cab";
+        break;
+      case ArchiveKind::kCabWithZip:
+        outer_name = "cab";
+        inner_name = "zip";
+        break;
+      case ArchiveKind::kCabWithCab:
+        outer_name = "cab";
+        inner_name = "cab";
+        break;
+    }
+  }
+  state.outer = ctx.formats.Find(outer_name);
+  if (!inner_name.empty()) state.inner = ctx.formats.Find(inner_name);
+  if (state.outer == nullptr ||
+      (!inner_name.empty() && state.inner == nullptr)) {
+    return ManifestBuilder::Error(Status(StatusCode::kInvalidArgument));
+  }
+  const bool nested = state.inner != nullptr;
+
   std::optional<Matcher> candidates;
   if (nested) {
-    // Inner archives: "*.cab" / "*.zip" names, or every file.
+    // Inner archives: names with the inner format's extensions, or every
+    // file.
     Match m;
     if (request.inner_detect == InnerDetect::kExtensionThenMagic) {
-      m = Match::Ext(
-          {request.kind == ArchiveKind::kCabWithZip ? ".zip" : ".cab"});
+      std::vector<std::string> extensions(state.inner->extensions().begin(),
+                                          state.inner->extensions().end());
+      m = Match::Ext(extensions);
     }
     Result<Matcher> c = Matcher::Create(request.inner_folder, m, true);
     if (!c.ok()) return ManifestBuilder::Error(c.status());

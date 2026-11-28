@@ -9,6 +9,7 @@
 #include "src/codecs/deflate.h"
 #include "src/codecs/inflate.h"
 #include "src/core/text.h"
+#include "src/engine/archive_format.h"
 #include "src/engine/entry_name.h"
 #include "src/engine/file_sink.h"
 #include "src/engine/folder_output.h"
@@ -211,6 +212,7 @@ FileRecord MakeZipRecord(Arena& arena, ZipCentralEntry& entry,
   FileRecord r;
   r.source_file = source_name;
   r.archive_kind = DetectedKind::kZip;
+  r.format = ZipFormat().name();
   bool has_nul = false;
   r.path =
       NormalizeEntryName(arena, name, utf8, LegacyCodePage::kCp437, has_nul);
@@ -240,7 +242,7 @@ void ReadZipDirectory(const Source& source, RequestState& state,
   const Request& request = state.request;
   auto archive_error = [&](Status status) {
     result.records.push_back(ArchiveRecord(
-        StoreString(result.arena, source.name()), DetectedKind::kZip, status));
+        StoreString(result.arena, source.name()), &ZipFormat(), status));
   };
 
   // End record.

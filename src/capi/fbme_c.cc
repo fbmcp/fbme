@@ -102,10 +102,13 @@ void ToC(const fbme::FileRecord& r, fbme_file_record& c) {
   c.disk_path = cstr(r.disk_path);
   c.logical_offset = r.location.logical_offset;
   c.inner_kind = static_cast<int32_t>(r.location.inner_kind);
+  c.format = cstr(r.format);
   c.inner_archive = "";
+  c.inner_archive_format = "";
   if (r.inner != nullptr) {
     const fbme::InnerArchive& in = *r.inner;
     c.inner_archive = cstr(in.path);
+    c.inner_archive_format = cstr(in.format);
     c.inner_archive_kind = static_cast<int32_t>(in.kind);
     c.inner_archive_method = static_cast<int32_t>(in.method);
     c.inner_archive_size = in.size;
@@ -192,7 +195,8 @@ int fbme_extract(fbme_context* context, const fbme_request* request,
   std::memcpy(&r, request, UsableSize(request));
   const bool callback = r.output == FBME_OUTPUT_CALLBACK;
   const bool folder = r.output == FBME_OUTPUT_FOLDER;
-  if (r.kind < FBME_KIND_ZIP || r.kind > FBME_KIND_CAB_WITH_CAB ||
+  const bool named = r.format != nullptr && r.format[0] != '\0';
+  if ((!named && (r.kind < FBME_KIND_ZIP || r.kind > FBME_KIND_CAB_WITH_CAB)) ||
       (r.output != FBME_OUTPUT_LOCATIONS && !callback && !folder) ||
       (callback && r.callback == nullptr) ||
       (folder &&
@@ -217,6 +221,8 @@ int fbme_extract(fbme_context* context, const fbme_request* request,
   req.hint.total_bytes = r.hint_total_bytes;
   req.hint.expected_entries = r.hint_expected_entries;
   req.kind = static_cast<fbme::ArchiveKind>(r.kind);
+  if (r.format != nullptr) req.format = r.format;
+  if (r.inner_format != nullptr) req.inner_format = r.inner_format;
   if (r.folder != nullptr) req.folder = r.folder;
   req.match = fbme::Match::Ext(Strings(r.extensions, r.extension_count))
                   .Glob(Strings(r.globs, r.glob_count))

@@ -47,8 +47,13 @@ struct CabPlan {
   std::vector<CabFolderPlan> folders;
 };
 
+// The plan ReadCabDirectory left in `result`, or null.
+inline const CabPlan* CabPlanOf(const ArchiveResult& result) {
+  return static_cast<const CabPlan*>(result.plan.get());
+}
+
 // Reads the directory and fills `result` with one record per match, each
-// with its location, and result.cab with what decoding needs.
+// with its location, and result.plan with what decoding needs.
 // `matcher` is the request's, or (nested kinds) the one that finds inner
 // archives.
 void ReadCabDirectory(const Source& source, RequestState& state,

@@ -61,8 +61,9 @@ enum class ArchiveKind : uint8_t {
   kCabWithCab,  // CAB inputs; match files inside the CABs found in the CAB.
 };
 
-// What an input turned out to be, from its magic bytes.
-enum class DetectedKind : uint8_t { kUnknown, kZip, kCab };
+// What an input turned out to be, from its magic bytes. kOther: a format
+// added to the Context; FileRecord::format names it.
+enum class DetectedKind : uint8_t { kUnknown, kZip, kCab, kOther };
 
 // How inner archives are found for the nested kinds (kZipWithCab,
 // kCabWithZip, kCabWithCab).
@@ -318,7 +319,15 @@ struct Limits {
 struct Request {
   std::vector<ArchiveInput> archives;
   WorkloadHint hint;
+  // Used when `format` is empty.
   ArchiveKind kind = ArchiveKind::kZip;
+  // Instead of `kind`: the name of the inputs' format ("zip", "cab", or one
+  // added to the Context). With `inner_format` also set, files are matched
+  // inside the inner archives of that format found in each input, as with
+  // the nested kinds; any pair of formats works. An unknown name makes the
+  // Manifest carry kInvalidArgument.
+  std::string format;
+  std::string inner_format;
   // Folder inside the (inner) archive. "" is the root. '/' and '\' are
   // the same; a trailing separator is optional.
   std::string folder;
@@ -403,6 +412,7 @@ struct Location {
 struct InnerArchive {
   std::string_view path;  // Inside source_file.
   DetectedKind kind = DetectedKind::kUnknown;
+  std::string_view format;  // Its format's name: "zip", "cab", ...
   // How the inner archive is stored in source_file.
   Method method = Method::kStored;
   uint16_t raw_method = 0;
@@ -428,6 +438,9 @@ struct FileRecord {
   // The kind of the archive that holds the file: for the nested kinds, the
   // inner archive.
   DetectedKind archive_kind = DetectedKind::kUnknown;
+  // The name of that archive's format: "zip", "cab", or one added to the
+  // Context. Empty when it is unknown.
+  std::string_view format;
   uint64_t uncompressed_size = 0;
   uint64_t compressed_size = 0;  // 0 for CAB: files share a folder stream.
   uint32_t crc32 = 0;            // 0 for CAB, which has no file CRCs.

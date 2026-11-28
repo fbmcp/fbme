@@ -40,11 +40,13 @@ set(FBME_SOURCES
   src/core/text.cc
   src/engine/api.cc
   src/engine/cab_archive.cc
+  src/engine/cab_format.cc
   src/engine/context.cc
   src/engine/entry_name.cc
   src/engine/extract.cc
   src/engine/file_sink.cc
   src/engine/folder_output.cc
+  src/engine/format_registry.cc
   src/engine/glob.cc
   src/engine/manifest.cc
   src/engine/matcher.cc
@@ -54,6 +56,7 @@ set(FBME_SOURCES
   src/engine/scratch.cc
   src/engine/source.cc
   src/engine/zip_archive.cc
+  src/engine/zip_format.cc
   src/engine/zip_stream.cc
   src/formats/cab.cc
   src/formats/detect.cc

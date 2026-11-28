@@ -4,6 +4,7 @@
 #define FBME_SRC_ENGINE_CONTEXT_IMPL_H_
 
 #include "fbme/fbme.h"
+#include "src/engine/format_registry.h"
 #include "src/engine/scratch.h"
 #include "src/platform/fair_semaphore.h"
 #include "src/platform/thread_pool.h"
@@ -23,6 +24,8 @@ struct Context::Impl {
   internal::FairSemaphore inner_archives;
   // Working memory for decoding jobs, reused across requests.
   internal::ScratchPool scratch;
+  // The archive formats this Context reads.
+  internal::FormatRegistry formats;
 };
 
 }  // namespace fbme

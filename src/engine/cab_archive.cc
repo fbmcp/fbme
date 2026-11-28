@@ -12,6 +12,7 @@
 #include "src/codecs/inflate.h"
 #include "src/codecs/lzx.h"
 #include "src/core/text.h"
+#include "src/engine/archive_format.h"
 #include "src/engine/entry_name.h"
 #include "src/engine/file_sink.h"
 #include "src/engine/folder_output.h"
@@ -140,7 +141,7 @@ void ReadCabDirectory(const Source& source, RequestState& state,
   const Request& request = state.request;
   auto archive_error = [&](Status status) {
     result.records.push_back(ArchiveRecord(
-        StoreString(result.arena, source.name()), DetectedKind::kCab, status));
+        StoreString(result.arena, source.name()), &CabFormat(), status));
   };
   const uint64_t size = source.size();
   uint8_t first[kCabHeaderSize];
@@ -206,6 +207,7 @@ void ReadCabDirectory(const Source& source, RequestState& state,
         FileRecord r;
         r.source_file = source_name;
         r.archive_kind = DetectedKind::kCab;
+        r.format = CabFormat().name();
         bool has_nul = false;
         r.path = NormalizeEntryName(result.arena, f.name, utf8,
                                     LegacyCodePage::kCp1252, has_nul);
@@ -317,7 +319,7 @@ void ReadCabDirectory(const Source& source, RequestState& state,
       r.location.ranges = {payloads, count};
     }
   }
-  result.cab = std::move(plan);
+  result.plan = std::move(plan);
 }
 
 namespace {
@@ -352,9 +354,10 @@ void CheckCabCandidates(const RequestState& state, ArchiveResult& result) {
 
 void PlanCabJobs(uint32_t archive, const ArchiveResult& result,
                  std::vector<CabJob>& jobs, const std::vector<bool>* only) {
-  if (result.cab == nullptr) return;
-  for (size_t f = 0; f < result.cab->folders.size(); ++f) {
-    const CabFolderPlan& fp = result.cab->folders[f];
+  const CabPlan* cab = CabPlanOf(result);
+  if (cab == nullptr) return;
+  for (size_t f = 0; f < cab->folders.size(); ++f) {
+    const CabFolderPlan& fp = cab->folders[f];
     uint64_t end = 0;
     bool any = false;
     for (size_t i = 0; i < fp.records.size(); ++i) {
@@ -908,7 +911,8 @@ bool FolderJob::AllDone() {
 void RunCabFolder(const Source& source, RequestState& state,
                   ArchiveResult& result, uint32_t folder,
                   std::atomic<bool>& archive_stop, Capture* capture) {
-  const CabFolderPlan& plan = result.cab->folders[folder];
+  const CabPlan& cab = *CabPlanOf(result);
+  const CabFolderPlan& plan = cab.folders[folder];
   ScratchLease lease(state.context.scratch);
   if (!lease) {
     for (size_t r : plan.records) {
@@ -922,8 +926,8 @@ void RunCabFolder(const Source& source, RequestState& state,
   }
   const Arena::Mark mark = lease->arena.GetMark();
   {
-    FolderJob job(source, state, result, plan, result.cab->data_reserve,
-                  archive_stop, *lease.get(), capture);
+    FolderJob job(source, state, result, plan, cab.data_reserve, archive_stop,
+                  *lease.get(), capture);
     if (capture != nullptr && capture->stream) {
       job.RunStreams(capture->stream);
     } else {

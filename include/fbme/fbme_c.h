@@ -192,6 +192,11 @@ typedef struct fbme_request {
   /* CAB-with-ZIP: FBME_INNER_ZIP_STREAM (default) or
    * FBME_INNER_ZIP_MATERIALIZE. */
   int32_t inner_zip_mode;
+  /* Instead of `kind` (NULL or "" = use kind): the name of the inputs'
+   * format ("zip", "cab", or one added to the context), and of the inner
+   * archives' format for nested requests (NULL or "" = not nested). */
+  const char* format;
+  const char* inner_format;
 } fbme_request;
 
 typedef struct fbme_byte_range {
@@ -208,7 +213,7 @@ struct fbme_file_record {
   const char* name;
   const char* extension;
   const char* source_file;
-  int32_t archive_kind; /* 0 unknown, 1 zip, 2 cab. */
+  int32_t archive_kind; /* 0 unknown, 1 zip, 2 cab, 3 other (see format). */
   uint64_t uncompressed_size;
   uint64_t compressed_size;
   uint32_t crc32;
@@ -232,13 +237,17 @@ struct fbme_file_record {
   /* Nested kinds: the inner archive the record comes from ("" / 0 when
    * none), and where its own bytes are in source_file. */
   const char* inner_archive;
-  int32_t inner_archive_kind;   /* 0 unknown, 1 zip, 2 cab. */
+  int32_t inner_archive_kind;   /* As archive_kind. */
   int32_t inner_archive_method; /* fbme::Method value. */
   uint64_t inner_archive_size;
   int32_t inner_archive_location_kind; /* FBME_LOCATION_*. */
   const fbme_byte_range* inner_archive_ranges;
   size_t inner_archive_range_count;
   uint64_t inner_archive_logical_offset;
+  /* The name of the archive's format ("zip", "cab", ...; "" if unknown),
+   * and of the inner archive's ("" when none). */
+  const char* format;
+  const char* inner_archive_format;
 };
 
 FBME_API const char* fbme_version(void);

@@ -13,6 +13,7 @@
 
 namespace fbme::internal {
 
+class ArchiveFormat;
 struct FolderState;
 
 // How decoded bytes are cut and checked before they are handed on.
@@ -50,6 +51,10 @@ struct RequestState {
   // Several threads decode at once. False: one thread, input order.
   const bool parallel;
   FolderState* folder = nullptr;  // Set in folder mode.
+  // The format of the inputs, and (nested kinds) of the inner archives
+  // (else null).
+  const ArchiveFormat* outer = nullptr;
+  const ArchiveFormat* inner = nullptr;
   std::atomic<bool> stop_all{false};
   // Uncompressed bytes of the files started so far (Limits::max_total_output).
   std::atomic<uint64_t> output_total{0};

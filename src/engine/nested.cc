@@ -37,14 +37,12 @@
 #include "src/engine/out_path.h"
 #include "src/engine/pipeline.h"
 #include "src/engine/zip_stream.h"
-#include "src/formats/detect.h"
 
 namespace fbme::internal {
 
 namespace {
 
 constexpr uint64_t kMinInnerLimit = uint64_t{64} << 20;
-constexpr size_t kPeekBytes = 8;
 // Decoded inner archives are captured in pieces of this size.
 constexpr size_t kCaptureChunk = size_t{4} << 20;
 // Peeks decode at most one piece of this size (the decoders' minimum).
@@ -66,10 +64,6 @@ struct Candidate {
   bool fallback = false;  // Streaming gave up: materialize it after all.
 };
 
-bool HasMagic(std::span<const uint8_t> head, DetectedKind kind) {
-  return DetectFromHead(head) == kind;
-}
-
 // Copies `loc` with its ranges into `arena`.
 Location CopyLocation(Arena& arena, const Location& loc) {
   Location out = loc;
@@ -86,12 +80,13 @@ Location CopyLocation(Arena& arena, const Location& loc) {
 
 // The description every record of an inner archive points to.
 const InnerArchive* Describe(Arena& arena, const FileRecord& candidate,
-                             DetectedKind kind) {
+                             const ArchiveFormat& format) {
   auto* inner = arena.AllocateArray<InnerArchive>(1);
   if (inner == nullptr) return nullptr;
   new (inner) InnerArchive();
   inner->path = StoreString(arena, candidate.path);
-  inner->kind = kind;
+  inner->kind = format.kind();
+  inner->format = format.name();
   inner->method = candidate.method;
   inner->raw_method = candidate.raw_method;
   inner->size = candidate.uncompressed_size;
@@ -101,14 +96,14 @@ const InnerArchive* Describe(Arena& arena, const FileRecord& candidate,
 }
 
 // An inner archive that could not be opened: one archive record.
-ArchiveResult Failure(const FileRecord& candidate, DetectedKind kind,
+ArchiveResult Failure(const FileRecord& candidate, const ArchiveFormat& format,
                       Status status) {
   ArchiveResult r;
   Result<Arena> arena = Arena::Create(size_t{64} << 10);
   if (arena.ok()) r.arena = std::move(arena).value();
-  FileRecord record =
-      ArchiveRecord(StoreString(r.arena, candidate.source_file), kind, status);
-  record.inner = Describe(r.arena, candidate, kind);
+  FileRecord record = ArchiveRecord(StoreString(r.arena, candidate.source_file),
+                                    &format, status);
+  record.inner = Describe(r.arena, candidate, format);
   r.records.push_back(record);
   return r;
 }
@@ -149,15 +144,15 @@ class NestedWindow {
         candidate_matcher_(candidates),
         results_(results),
         first_input_(first_input),
-        outer_kind_(state.request.kind == ArchiveKind::kZipWithCab
-                        ? DetectedKind::kZip
-                        : DetectedKind::kCab),
-        inner_kind_(state.request.kind == ArchiveKind::kCabWithZip
-                        ? DetectedKind::kZip
-                        : DetectedKind::kCab),
+        outer_format_(*state.outer),
+        inner_format_(*state.inner),
+        peek_bytes_(state.inner->probe_bytes()),
         by_extension_(state.request.inner_detect ==
                       InnerDetect::kExtensionThenMagic),
-        streams_(state.request.kind == ArchiveKind::kCabWithZip &&
+        // Only an outer format whose jobs can hand out pieces, and an inner
+        // one that can be read from them (today: ZIPs in CAB folders).
+        streams_(state.outer->can_stream_capture() &&
+                 state.inner->can_stream_inner() &&
                  state.request.inner_zip_mode == InnerZipMode::kStream) {
     inner_limit_ = state.request.limits.max_inner_archive;
     if (inner_limit_ == 0) {
@@ -191,8 +186,10 @@ class NestedWindow {
   const Matcher& candidate_matcher_;
   std::span<ArchiveResult> results_;
   const size_t first_input_;
-  const DetectedKind outer_kind_;
-  const DetectedKind inner_kind_;
+  const ArchiveFormat& outer_format_;
+  const ArchiveFormat& inner_format_;
+  // Leading bytes that tell whether a candidate is an inner archive.
+  const size_t peek_bytes_;
   const bool by_extension_;
   const bool streams_;
   uint64_t inner_limit_ = 0;
@@ -222,7 +219,7 @@ void NestedWindow::Run() {
     if (r.processed && r.records.empty() && r.inner.empty() &&
         source.has_value()) {
       r.records.push_back(ArchiveRecord(StoreString(r.arena, source->name()),
-                                        outer_kind_,
+                                        &outer_format_,
                                         Status(StatusCode::kNoInnerArchive)));
     }
   }
@@ -278,15 +275,16 @@ void NestedWindow::Peek() {
   for (Candidate& c : candidates_) {
     if (!c.status.ok()) continue;
     FileRecord& r = RecordOf(c);
-    if (r.uncompressed_size < kPeekBytes) {
+    if (r.uncompressed_size < peek_bytes_) {
       c.skip = true;
       continue;
     }
     if (c.slice) {
-      uint8_t head[kPeekBytes];
+      uint8_t head[kMaxProbeBytes];
+      const std::span<uint8_t> want(head, peek_bytes_);
       const std::optional<Source>& source = sources_[c.outer];
-      if (!source.has_value() || !source->Read(c.offset, head).ok() ||
-          !HasMagic(head, inner_kind_)) {
+      if (!source.has_value() || !source->Read(c.offset, want).ok() ||
+          !inner_format_.ProbeHead(want)) {
         c.skip = true;
       }
       continue;
@@ -303,16 +301,16 @@ void NestedWindow::Peek() {
       }
       pointers[c.outer] = &cap;
     }
-    heads.emplace_back(new uint8_t[kPeekBytes]);
-    cap.slots[c.record] = {heads.back().get(), kPeekBytes, 0};
+    heads.emplace_back(new uint8_t[peek_bytes_]);
+    cap.slots[c.record] = {heads.back().get(), peek_bytes_, 0};
     cap.wanted[c.record] = true;
   }
   RunJobs(state_, outer_, sources_, pointers);
   for (Candidate& c : candidates_) {
     if (!c.status.ok() || c.slice || c.skip) continue;
     const CaptureSlot& slot = captures[c.outer].slots[c.record];
-    if (slot.filled < kPeekBytes ||
-        !HasMagic({slot.data, kPeekBytes}, inner_kind_)) {
+    if (slot.filled < peek_bytes_ ||
+        !inner_format_.ProbeHead({slot.data, peek_bytes_})) {
       c.skip = true;
     }
   }
@@ -402,7 +400,7 @@ void NestedWindow::Stream(std::span<Candidate> batch,
     streamed[i].processed = true;
     ZipStreamTarget& t = targets[i];
     t.result = &streamed[i];
-    t.inner = Describe(streamed[i].arena, candidate, inner_kind_);
+    t.inner = Describe(streamed[i].arena, candidate, inner_format_);
     t.source_name = StoreString(streamed[i].arena, candidate.source_file);
     t.prefix = prefixes[i];
     t.size = candidate.uncompressed_size;
@@ -510,10 +508,10 @@ void NestedWindow::RunBatch(size_t begin, size_t end) {
         case StreamedZip::End::kFailed: {
           FileRecord record = ArchiveRecord(
               StoreString(streamed[i].arena, RecordOf(c).source_file),
-              inner_kind_, outcomes[i].status);
+              &inner_format_, outcomes[i].status);
           record.inner =
               streamed[i].records.empty()
-                  ? Describe(streamed[i].arena, RecordOf(c), inner_kind_)
+                  ? Describe(streamed[i].arena, RecordOf(c), inner_format_)
                   : streamed[i].records.front().inner;
           streamed[i].records.push_back(record);
           break;
@@ -554,11 +552,11 @@ void NestedWindow::RunBatch(size_t begin, size_t end) {
       }
     }
     if (c.status.ok() && !c.fallback) {
-      uint8_t head[kPeekBytes] = {};
+      uint8_t head[kMaxProbeBytes] = {};
       const size_t n = static_cast<size_t>(
-          std::min<uint64_t>(kPeekBytes, inner_sources[i]->size()));
+          std::min<uint64_t>(peek_bytes_, inner_sources[i]->size()));
       if (!inner_sources[i]->Read(0, {head, n}).ok() ||
-          !HasMagic({head, n}, inner_kind_)) {
+          !inner_format_.ProbeHead({head, n})) {
         // Named like an inner archive, but it is not one.
         c.skip = true;
         inner_sources[i].reset();
@@ -567,7 +565,7 @@ void NestedWindow::RunBatch(size_t begin, size_t end) {
     }
     used[i] = true;
     if (!c.status.ok()) {
-      inner[i] = Failure(candidate, inner_kind_, c.status);
+      inner[i] = Failure(candidate, inner_format_, c.status);
       // Files streamed before the fallback can no longer be checked.
       if (c.fallback) {
         MergeMaterialized(state_, nullptr, outcomes[i], streamed[i], inner[i]);
@@ -576,11 +574,11 @@ void NestedWindow::RunBatch(size_t begin, size_t end) {
     }
     Result<Arena> arena = Arena::Create(kMinArchiveReserve);
     if (arena.ok()) inner[i].arena = std::move(arena).value();
-    ReadDirectory(*inner_sources[i], inner_kind_, state_, state_.matcher, false,
-                  inner[i]);
+    ReadDirectory(*inner_sources[i], inner_format_, state_, state_.matcher,
+                  false, inner[i]);
     // Allocated after reading: reading may replace the arena.
     const InnerArchive* description =
-        Describe(inner[i].arena, candidate, inner_kind_);
+        Describe(inner[i].arena, candidate, inner_format_);
     for (FileRecord& r : inner[i].records) r.inner = description;
     if (c.fallback) {
       // Check what streaming delivered, and do not deliver it again.

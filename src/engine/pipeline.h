@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fbme/fbme.h"
+#include "src/engine/archive_format.h"
 #include "src/engine/file_sink.h"
 #include "src/engine/manifest_builder.h"
 #include "src/engine/matcher.h"
@@ -27,9 +28,9 @@ void ProcessArchive(const ArchiveInput& input, RequestState& state,
                     ArchiveResult& result, std::optional<Source>* keep);
 
 // Reads the directory of an archive that is already open (an inner
-// archive): a CAB or a ZIP, as `kind` says.
-void ReadDirectory(const Source& source, DetectedKind kind, RequestState& state,
-                   const Matcher& matcher, bool candidates,
+// archive) with `format`, then checks its records as ProcessArchive does.
+void ReadDirectory(const Source& source, const ArchiveFormat& format,
+                   RequestState& state, const Matcher& matcher, bool candidates,
                    ArchiveResult& result);
 
 // Runs the decoding jobs of `results`, whose sources are `sources` (unset:

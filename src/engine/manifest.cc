@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "fbme/fbme.h"
+#include "src/engine/archive_format.h"
 #include "src/engine/manifest_builder.h"
 #include "src/platform/file.h"
 
@@ -105,6 +106,19 @@ Manifest ManifestBuilder::Error(Status status) {
 
 namespace internal {
 
+FileRecord ArchiveRecord(std::string_view source_file,
+                         const ArchiveFormat* format, Status status) {
+  FileRecord r;
+  r.type = RecordType::kArchive;
+  r.source_file = source_file;
+  if (format != nullptr) {
+    r.archive_kind = format->kind();
+    r.format = format->name();
+  }
+  r.status = status;
+  return r;
+}
+
 std::string_view StoreString(Arena& arena, std::string_view s) {
   auto* p = static_cast<char*>(arena.Allocate(s.size() + 1, 1));
   if (p == nullptr) return {};
@@ -127,6 +141,8 @@ std::string_view DetectedKindName(DetectedKind kind) {
       return "zip";
     case DetectedKind::kCab:
       return "cab";
+    case DetectedKind::kOther:
+      return "other";
     case DetectedKind::kUnknown:
       break;
   }
@@ -211,6 +227,8 @@ std::string Manifest::ToJson() const {
     AppendJsonString(out, r.source_file);
     out += ",\"archive_kind\":";
     AppendJsonString(out, DetectedKindName(r.archive_kind));
+    out += ",\"format\":";
+    AppendJsonString(out, r.format);
     out += ",\"uncompressed_size\":" + std::to_string(r.uncompressed_size);
     out += ",\"compressed_size\":" + std::to_string(r.compressed_size);
     out += ",\"crc32\":" + std::to_string(r.crc32);
@@ -247,6 +265,8 @@ std::string Manifest::ToJson() const {
       AppendJsonString(out, in.path);
       out += ",\"kind\":";
       AppendJsonString(out, DetectedKindName(in.kind));
+      out += ",\"format\":";
+      AppendJsonString(out, in.format);
       out += ",\"method\":";
       AppendJsonString(out, MethodName(in.method));
       out += ",\"raw_method\":" + std::to_string(in.raw_method);
@@ -271,7 +291,8 @@ std::string Manifest::ToCsv() const {
       "type,path,folder,name,extension,source_file,archive_kind,"
       "uncompressed_size,compressed_size,crc32,method,modified_time,"
       "is_encrypted,status,location_kind,directly_readable,offset,length,"
-      "disk_path,logical_offset,inner_kind,inner_archive\n";
+      "disk_path,logical_offset,inner_kind,inner_archive,format,"
+      "inner_archive_format\n";
   for (const FileRecord& r : impl_->records) {
     out += r.type == RecordType::kFile ? "file," : "archive,";
     AppendCsvField(out, r.path);
@@ -313,6 +334,10 @@ std::string Manifest::ToCsv() const {
     out += LocationKindName(r.location.inner_kind);
     out.push_back(',');
     if (r.inner != nullptr) AppendCsvField(out, r.inner->path);
+    out.push_back(',');
+    AppendCsvField(out, r.format);
+    out.push_back(',');
+    if (r.inner != nullptr) AppendCsvField(out, r.inner->format);
     out.push_back('\n');
   }
   return out;

@@ -13,7 +13,7 @@
 namespace fbme {
 
 namespace internal {
-struct CabPlan;
+class ArchiveFormat;
 }  // namespace internal
 
 // The records of one input archive, with the arena their strings and
@@ -22,9 +22,10 @@ struct ArchiveResult {
   internal::Arena arena;
   std::vector<FileRecord> records;
   bool processed = false;  // The archive was read (even with no matches).
-  // CAB inputs: what decoding needs, from reading the directory. A
-  // shared_ptr, so this header need not know the type.
-  std::shared_ptr<internal::CabPlan> cab;
+  // The format that read the directory, and what decoding needs from it.
+  // The plan's type is private to the format.
+  const internal::ArchiveFormat* format = nullptr;
+  std::shared_ptr<void> plan;
   // Nested kinds: one result per inner archive, in directory order. Their
   // records follow this result's own in the Manifest.
   std::vector<ArchiveResult> inner;
@@ -48,16 +49,10 @@ inline constexpr size_t kMinArchiveReserve = size_t{1} << 20;
 // the arena is out of memory.
 std::string_view StoreString(Arena& arena, std::string_view s);
 
-// The record for an input that was skipped or failed as a whole.
-inline FileRecord ArchiveRecord(std::string_view source_file, DetectedKind kind,
-                                Status status) {
-  FileRecord r;
-  r.type = RecordType::kArchive;
-  r.source_file = source_file;
-  r.archive_kind = kind;
-  r.status = status;
-  return r;
-}
+// The record for an input that was skipped or failed as a whole. `format`
+// is null when the input's format is not known.
+FileRecord ArchiveRecord(std::string_view source_file,
+                         const ArchiveFormat* format, Status status);
 
 }  // namespace internal
 

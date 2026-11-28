@@ -19,6 +19,7 @@ add_executable(fbme_tests
   extract_callback_test.cc
   extract_folder_test.cc
   extract_nested_test.cc
+  format_test.cc
   extract_zip_test.cc
   fair_semaphore_test.cc
   file_test.cc
