@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Assembles a Manifest from per-archive results.
 
 #ifndef FBME_SRC_ENGINE_MANIFEST_BUILDER_H_

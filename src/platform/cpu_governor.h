@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Keeps a thread pool's average CPU use at or below a number of cores.
 //
 // The pool may run more threads than the cores it is allowed: 90% of 4

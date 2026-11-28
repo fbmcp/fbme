@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Hard caps on threads and archives (plan §3.2).
 //
 // More threads or more open archives do not make extraction faster past a

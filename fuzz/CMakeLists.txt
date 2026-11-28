@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # libFuzzer targets. On macOS they need Homebrew LLVM for the runtime (see
 # cmake/FbmeFlags.cmake):
 #   cmake --preset fuzz && cmake --build --preset fuzz

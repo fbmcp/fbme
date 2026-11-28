@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // libFuzzer target: names from archives (plan §12).
 //
 // 1. Output path cleaning: a path that passes must be relative, made only

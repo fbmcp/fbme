@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // CPU features and core counts, detected once per process.
 
 #ifndef FBME_SRC_PLATFORM_CPU_H_

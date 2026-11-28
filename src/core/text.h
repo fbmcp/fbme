@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Small text helpers for archive names and timestamps.
 
 #ifndef FBME_SRC_CORE_TEXT_H_

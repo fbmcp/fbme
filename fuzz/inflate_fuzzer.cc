@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // libFuzzer target: our inflater against libdeflate, and streaming against
 // whole-buffer decoding (plan §12).
 //

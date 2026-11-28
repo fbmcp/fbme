@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Checks that the vendored libdeflate builds and round-trips, and that it can
 // use a custom allocator (fbme will hand it arena memory in phase 3).
 

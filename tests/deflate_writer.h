@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test-only Deflate and Deflate64 encoder. No Deflate64 encoder ships with
 // the build machines, so the tests make their own streams. It is simple
 // (greedy LZ77, fixed or hand-made dynamic codes, stored blocks), but it

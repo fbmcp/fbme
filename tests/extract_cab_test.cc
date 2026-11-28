@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of kind kCab: directory, locations, callback and folder
 // output for stored, MSZIP and LZX folders, and the corners of the format.
 

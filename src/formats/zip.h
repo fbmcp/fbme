@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // ZIP structure parsing: end of central directory (with ZIP64 and
 // prepended data), central directory entries, extra fields and local
 // headers (plan §5). Nothing here decompresses data.

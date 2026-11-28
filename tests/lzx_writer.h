@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test-only LZX encoder for CAB folders. No LZX encoder ships on macOS, so
 // the tests make their own streams, like the Deflate64 test writer. It is
 // simple (greedy LZ77, Huffman codes from symbol counts), but it reaches

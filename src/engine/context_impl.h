@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Internals of fbme::Context: the shared thread pool and the caps.
 
 #ifndef FBME_SRC_ENGINE_CONTEXT_IMPL_H_

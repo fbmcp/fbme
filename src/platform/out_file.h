@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Writing extracted files to disk (plan §8.2).
 //
 // With many small files, creating files costs more than decoding them, so

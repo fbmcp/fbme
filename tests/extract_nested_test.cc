@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of the nested kinds: kZipWithCab, kCabWithZip and
 // kCabWithCab, with
 // inner archives read in place (stored in one piece) or decoded into

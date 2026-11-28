@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // kZipWithCab, kCabWithZip and kCabWithCab (plan §7): files inside the
 // inner archives found in each outer archive. Nesting is exactly one level.
 //

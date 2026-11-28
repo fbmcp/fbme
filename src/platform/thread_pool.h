@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // A fixed thread pool with "caller runs" batches (plan §3.2, §3.3).
 //
 // One pool lives in each Context and is shared by every request. A batch is

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // The fair semaphore that caps open and active archives.
 
 #include "src/platform/fair_semaphore.h"

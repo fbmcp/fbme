@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Turns a failed read of a memory-mapped file into an error instead of a
 // crash (plan §4.1).
 //

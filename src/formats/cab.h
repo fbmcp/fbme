@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // CAB structure parsing (plan §6): the header, the folder table, the file
 // table, data block headers and the block checksum. Nothing here
 // decompresses data.

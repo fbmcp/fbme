@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Formats named by Request::format / inner_format, and the format name on
 // every record (FileRecord::format, InnerArchive::format, JSON, CSV, C).
 

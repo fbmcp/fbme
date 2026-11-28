@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Glob matching for file names and relative paths.
 //
 // Supported: '*' (any run of characters), '?' (one character), '[abc]',

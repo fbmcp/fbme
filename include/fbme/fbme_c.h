@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 /* fbme C API: a stable ABI over the C++ library.
  *
  * Every struct passed in starts with a `size` field. Set it to

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Reserve address space first, back it with memory later. This lets the
 // arena grow without ever moving, and the OS hands out committed pages
 // already zeroed, so we never zero-fill large buffers ourselves.

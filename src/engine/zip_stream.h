@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // kCabWithZip with InnerZipMode::kStream (plan §7.2): an inner ZIP read
 // front to back while its CAB folder is decoded, never held whole.
 //

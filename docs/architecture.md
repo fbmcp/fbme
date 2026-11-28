@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+
 # Architecture
 
 This page explains how fbme works inside.

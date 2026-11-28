@@ -1,3 +1,6 @@
+/* Copyright (c) 2026 Ioannis Brant-Ioannidis
+ * SPDX-License-Identifier: MIT */
+
 /* Compiled as C to prove fbme_c.h is valid C. Called from capi_test.cc. */
 #include <string.h>
 

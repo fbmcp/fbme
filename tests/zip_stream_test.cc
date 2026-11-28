@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of streamed inner ZIPs (kCabWithZip with
 // InnerZipMode::kStream): the same results as decoding the inner ZIP
 // into memory, data descriptors, local headers that lie, the fallback,

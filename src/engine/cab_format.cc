@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // CAB behind the ArchiveFormat interface (src/engine/cab_archive.h).
 
 #include <memory>

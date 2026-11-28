@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # Compiler and linker flags shared by all fbme targets.
 
 set(FBME_SANITIZE "" CACHE STRING "Sanitizer build: '', 'address' or 'thread'")

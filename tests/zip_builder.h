@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test-only ZIP writer. It builds archives in memory with exact control
 // over the odd corners of the format: ZIP64, prepended data, code page
 // names, extra fields and overlapping entries.

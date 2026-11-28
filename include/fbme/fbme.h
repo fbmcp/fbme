@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // fbme: fast bare metal extractor for ZIP and CAB archives.
 //
 // Public C++ API. A client creates one Context and sends Requests to it. A

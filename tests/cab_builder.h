@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test-only CAB writer. It builds cabinets in memory with exact control
 // over the corners of the format: stored, MSZIP and LZX folders, reserve
 // fields, checksums, UTF-8 and code page names, and multi-cabinet markers.

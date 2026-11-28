@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Compiler hints and small helpers used by hot code. These are the allowed
 // exceptions to the Google style guide listed in docs/architecture.md.
 

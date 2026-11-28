@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // fbme::Extract: runs one request (plan §2, §3.3).
 //
 // Every kind, and every format or pair of formats named by Request::format

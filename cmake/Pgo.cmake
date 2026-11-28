@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # Profile-guided optimisation (plan §11): build with FBME_PGO=generate, run
 # the benchmark harness as the training workload, then build again with
 # FBME_PGO=use. The presets do this in three commands:

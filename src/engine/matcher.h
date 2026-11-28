@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Folder + pattern matcher, compiled once per request (plan §2.3).
 //
 // Matches(path) runs on raw entry names while the archive directory is

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Our inflater against libdeflate (differential) and against streams from
 // the test encoder (Deflate64).
 

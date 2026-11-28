@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test helper (not a user tool): writes the CABs in testdata/cab/, made by
 // the test CAB writer. They seed the CAB fuzzer and feed the optional check
 // against cabextract (tests/tools/verify_cab.py).

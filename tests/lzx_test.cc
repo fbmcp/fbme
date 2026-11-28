@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // The LZX decoder against the test encoder: every window size and block
 // type, frame alignment, repeat and far offsets, window wrap-around, E8
 // translation, and broken input.

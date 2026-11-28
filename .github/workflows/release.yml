@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # Pushing a tag vX.Y.Z is the only thing that runs CI. The stages:
 #   1. check the tag matches the project version (cheap, so a wrong tag
 #      fails before any macOS or Windows minutes are spent);

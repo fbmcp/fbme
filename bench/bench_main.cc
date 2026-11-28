@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Micro-benchmarks for fbme's building blocks and the ZIP directory path,
 // plus libdeflate as the baseline every later decoder is compared against.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Writes small seed inputs for every fuzz target, made with the test
 // writers, so each campaign starts from inputs that reach deep into the
 // formats (nested archives above all: random bytes almost never form a

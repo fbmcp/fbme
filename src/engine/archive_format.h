@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // One archive format, as the engine sees it.
 //
 // The engine depends only on this interface: it detects an input's format,

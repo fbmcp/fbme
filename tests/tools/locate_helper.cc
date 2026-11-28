@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Test helper (not a user tool) for the independent Python checker. Runs
 // one request and writes the Manifest as JSON.
 //

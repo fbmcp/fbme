@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of Output::Callback for kind kZip: decoding, chunking,
 // CRC checks, early stop, cancellation, limits, and the I/O modes.
 

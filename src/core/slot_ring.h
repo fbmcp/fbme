@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Rotating output slots (borrowed from llama.cpp's rotating scratch buffers).
 //
 // A worker owns a small ring of equal slots. While it fills one slot with

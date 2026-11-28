@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Error reporting for fbme. The library never throws: every operation that
 // can fail returns a Status or a Result<T>.
 

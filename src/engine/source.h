@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // The bytes of one input archive: a file on disk (read with positioned
 // reads or memory-mapped) or a client memory span (plan §4.1).
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 #include "src/core/slot_ring.h"
 
 #include "src/core/compiler.h"

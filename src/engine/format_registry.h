@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // The archive formats a Context knows: the built-in ones first, then the
 // client's. Filled when the Context is created and never changed, so it
 // needs no lock.

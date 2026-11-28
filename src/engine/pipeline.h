@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Steps of a request shared by plain and nested archives: opening an input
 // and reading its directory, and running decoding jobs (plan §3.3).
 

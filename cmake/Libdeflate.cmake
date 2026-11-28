@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # Vendored libdeflate (MIT). It keeps its own C style and is excluded from
 # formatting and lint. See third_party/libdeflate/VENDORED.txt.
 

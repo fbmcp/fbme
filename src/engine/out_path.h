@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Output paths for folder mode (plan §2.4 A).
 //
 // An archive decides the names of the files fbme writes, so every name is

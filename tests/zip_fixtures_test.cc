@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Real archives made by Info-ZIP and Python (testdata/zip/make_fixtures.py).
 // They share one file tree, so every fixture must give the same matches.
 

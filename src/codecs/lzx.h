@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // LZX decoder for CAB folders (plan §6, §8.1).
 //
 // LZX is LZ77 with Huffman codes over a window of 32 KB to 2 MB. The

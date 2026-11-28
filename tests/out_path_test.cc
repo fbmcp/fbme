@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Output path checks for folder mode: unsafe names, cleaning, the request
 // folder prefix, archive folder names and numbered names.
 

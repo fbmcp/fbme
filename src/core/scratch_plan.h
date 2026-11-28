@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Planned scratch memory layout (like ggml's graph allocator).
 //
 // A job type knows up front every temporary buffer it needs and during which

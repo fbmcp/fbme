@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Entry names from archive directories, turned into the Manifest's form:
 // UTF-8, '/' separators, no leading separator (shared by ZIP and CAB).
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Bit readers shared by the decoders.
 //
 // LsbBitReader: Deflate order. Bits come out of each byte starting with the

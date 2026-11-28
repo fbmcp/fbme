@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+
 # fbme
 
 fbme is a fast bare metal extractor. It is a C++ library (with a C API) that pulls only the files you ask for out of ZIP, CAB, ZIP-with-CAB and CAB-with-ZIP archives, as fast as the hardware allows.

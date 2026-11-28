@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // A counting semaphore that serves waiters strictly in arrival order. The
 // Context uses it to cap open archives across all requests (plan §3.2).
 

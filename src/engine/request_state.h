@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // What every part of one running request shares.
 
 #ifndef FBME_SRC_ENGINE_REQUEST_STATE_H_

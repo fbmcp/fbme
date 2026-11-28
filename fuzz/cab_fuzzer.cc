@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // libFuzzer target: a whole kCab request on an arbitrary "CAB" in memory,
 // in locations mode and in both callback modes, and as the outer archive
 // of kCabWithZip (plan §12). Checks that

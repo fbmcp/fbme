@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of Output::ToFolder for kind kZip: layouts, overwrite
 // policies, collisions, unsafe names, failures that must leave no file
 // behind, time stamps, permissions, big files and determinism.

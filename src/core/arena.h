@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // A bump allocator over reserved address space (llama.cpp style).
 //
 // The arena reserves a large range of virtual addresses once and commits

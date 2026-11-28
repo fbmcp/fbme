@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // CRC-32 (the ZIP checksum). libdeflate's implementation already uses the
 // fastest kernels the plan asks for: ARMv8 CRC32 instructions combined with
 // PMULL folding on Apple Silicon, and PCLMULQDQ / VPCLMULQDQ folding on x86,

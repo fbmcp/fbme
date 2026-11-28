@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Per-job working memory, reused across jobs and requests (plan §4.3).
 //
 // A job (decoding one group of files) leases a Scratch: a scratch arena

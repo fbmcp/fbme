@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 """Independent check of fbme's three output modes (plan §15).
 
 For each archive it computes the expected matches with Python's zipfile

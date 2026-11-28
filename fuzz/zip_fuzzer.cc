@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // libFuzzer target: a whole request on an arbitrary "ZIP" in memory, in
 // locations mode and in both callback modes, and as the outer archive of
 // the nested kind (plan §12). Checks that

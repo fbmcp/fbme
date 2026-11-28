@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 # `format`, `format-check` and `lint` targets. Vendored code is excluded.
 
 find_program(FBME_CLANG_FORMAT NAMES clang-format

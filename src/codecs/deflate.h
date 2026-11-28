@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Whole-buffer Deflate with libdeflate, the primary decoder for ordinary
 // ZIP entries that fit in memory (plan §8.1).
 

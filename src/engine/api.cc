@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Small public API pieces: inputs, Match builders and enum names.
 
 #include "fbme/fbme.h"

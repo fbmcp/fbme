@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // One ZIP input: directory, matching and records with locations, then (in
 // callback and folder mode) the decoding jobs for the matched files.
 

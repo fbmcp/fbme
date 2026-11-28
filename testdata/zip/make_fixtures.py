@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
 """Regenerates the ZIP fixtures in this folder.
 
 Run: python3 -I testdata/zip/make_fixtures.py

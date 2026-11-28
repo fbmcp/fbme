@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // Read-only access to archive files: positioned reads and memory maps.
 //
 // Plain positioned reads (pread / ReadFile) are the default because they

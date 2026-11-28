@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
 // End-to-end tests of fbme::Extract for kind kZip with Output::Locations().
 
 #include <atomic>
