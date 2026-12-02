@@ -359,11 +359,11 @@ TEST(ExtractCallbackTest, Limits) {
             Status(StatusCode::kLimitExceeded, 3));
   EXPECT_EQ(m.Find("a/small.bin")->status, Status::Ok());
 
-  m = run({.max_ratio = 0, .max_whole_file = 1 << 20});
+  m = run({.max_ratio = 0, .max_whole_file = 1 << 20}, {.whole_file = true});
   EXPECT_EQ(m.Find("a/zeros.bin")->status,
             Status(StatusCode::kLimitExceeded, 2));
-  // Chunked delivery has no whole-file limit.
-  m = run({.max_ratio = 0, .max_whole_file = 1 << 20}, {.whole_file = false});
+  // Pieces, the default, have no whole-file limit.
+  m = run({.max_ratio = 0, .max_whole_file = 1 << 20});
   EXPECT_EQ(m.Find("a/zeros.bin")->status, Status::Ok());
 
   m = run({.max_total_output = 200000, .max_ratio = 0}, {.parallel = false});

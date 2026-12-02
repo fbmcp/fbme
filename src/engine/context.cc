@@ -13,6 +13,9 @@ namespace fbme {
 namespace {
 
 constexpr uint64_t kMaxDefaultBudget = uint64_t{16} << 30;
+// Big files are decoded whole into this budget (split across the threads),
+// and a quarter made 400 MB files fail on 12 GB.
+constexpr int kDefaultBudgetPercent = 75;
 constexpr uint64_t kFallbackBudget = uint64_t{1} << 30;
 
 Context::Effective Resolve(const ContextOptions& options) {
@@ -33,7 +36,15 @@ Context::Effective Resolve(const ContextOptions& options) {
   if (options.memory_budget != 0) {
     e.memory_budget = options.memory_budget;
   } else if (cpu.physical_memory != 0) {
-    e.memory_budget = std::min(cpu.physical_memory / 4, kMaxDefaultBudget);
+    const uint64_t percent = static_cast<uint64_t>(
+        options.memory_budget_percent <= 0
+            ? kDefaultBudgetPercent
+            : std::min(options.memory_budget_percent, 100));
+    const uint64_t cap = options.max_memory_budget != 0
+                             ? options.max_memory_budget
+                             : kMaxDefaultBudget;
+    // Divide first, so RAM * percent cannot overflow.
+    e.memory_budget = std::min(cpu.physical_memory / 100 * percent, cap);
   } else {
     e.memory_budget = kFallbackBudget;
   }

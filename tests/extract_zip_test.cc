@@ -3,6 +3,7 @@
 
 // End-to-end tests of fbme::Extract for kind kZip with Output::Locations().
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,7 @@
 
 #include "fbme/fbme.h"
 #include "src/engine/context_impl.h"
+#include "src/platform/cpu.h"
 
 namespace fbme {
 namespace {
@@ -388,6 +390,27 @@ TEST(ExtractZipTest, ConcurrentRequestsShareOneContext) {
   for (auto& t : clients) t.join();
   EXPECT_EQ(ok.load(), 16 * 20);
   EXPECT_LE(ctx.impl().open_archives.peak(), ctx.effective().max_open_archives);
+}
+
+TEST(ExtractZipTest, MemoryBudgetIsAShareOfRamWithACap) {
+  // Whole files are capped at budget / threads, so a quarter of RAM was too
+  // small for the 400 MB+ files of real deployments.
+  const uint64_t ram = fbme::internal::GetCpuInfo().physical_memory;
+  if (ram == 0) GTEST_SKIP() << "RAM size unknown";
+  Context ctx;
+  EXPECT_EQ(ctx.effective().memory_budget,
+            std::min(ram / 100 * 75, uint64_t{16} << 30));
+  // Both the share and its upper bound can be set.
+  Context half({.memory_budget_percent = 50});
+  EXPECT_EQ(half.effective().memory_budget,
+            std::min(ram / 100 * 50, uint64_t{16} << 30));
+  Context capped({.memory_budget_percent = 100, .max_memory_budget = 1 << 20});
+  EXPECT_EQ(capped.effective().memory_budget, uint64_t{1} << 20);
+  Context clamped({.memory_budget_percent = 500,
+                   .max_memory_budget = uint64_t{1} << 50});
+  EXPECT_EQ(clamped.effective().memory_budget, ram / 100 * 100);
+  Context explicit_budget({.memory_budget = uint64_t{1} << 30});
+  EXPECT_EQ(explicit_budget.effective().memory_budget, uint64_t{1} << 30);
 }
 
 TEST(ExtractZipTest, JsonAndCsvExport) {

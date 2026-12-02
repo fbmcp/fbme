@@ -92,7 +92,7 @@ int fbme_test_c_callback(const char* zip_path, const char* extension,
   req.callback = CountBytes;
   req.callback_user = &totals;
   req.callback_serial = 1;
-  req.callback_chunked = 1;
+  /* Pieces are the default (callback_whole_file = 0). */
   req.chunk_size = 100;
   if (fbme_extract(ctx, &req, &manifest) != FBME_OK) {
     fbme_context_destroy(ctx);

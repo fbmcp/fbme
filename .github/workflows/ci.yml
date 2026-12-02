@@ -39,6 +39,28 @@ jobs:
       - run: cmake --build --preset ${{ matrix.preset }} -j 4
       - run: ctest --preset ${{ matrix.preset }} -j 4
 
+  linux:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            preset: release
+          - os: ubuntu-24.04
+            preset: asan
+          - os: ubuntu-24.04
+            preset: tsan
+          - os: ubuntu-24.04-arm
+            preset: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cabextract (independent CAB check)
+        run: sudo apt-get update && sudo apt-get install -y cabextract
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} -j 4
+      - run: ctest --preset ${{ matrix.preset }} -j 4
+
   windows:
     runs-on: windows-2022
     strategy:

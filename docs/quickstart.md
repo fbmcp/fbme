@@ -326,7 +326,8 @@ fbme::Request req{
             return fbme::CallbackAction::kStopAll;  // Found it: stop.
           }
           return fbme::CallbackAction::kContinue;
-        }),
+        },
+        {.whole_file = true}),  // The default is pieces (see below).
 };
 fbme::Manifest manifest = fbme::Extract(ctx, req);
 ```
@@ -338,11 +339,11 @@ fbme::Manifest manifest = fbme::Extract(ctx, req);
 | `CallbackOptions` | Default | Meaning |
 |---|---|---|
 | `parallel` | `true` | `false`: one thread (the caller), in archive order, then entry order |
-| `whole_file` | `true` | `false`: pieces of about `chunk_size` bytes, so a file of any size needs little memory |
+| `whole_file` | `false` | `false`: pieces of about `chunk_size` bytes, so a file of any size needs little memory. `true`: one call per file, only for files up to `limits.max_whole_file` (memory budget / threads by default) |
 | `chunk_size` | 1 MB | Piece size when `whole_file` is `false` |
 | `verify_crc` | `true` | Check each file's CRC-32 |
 
-**Pieces** (`whole_file = false`) arrive as `Chunk {data, offset, last}`, in order, on one thread per file.
+**Pieces** (the default) arrive as `Chunk {data, offset, last}`, in order, on one thread per file.
 - `last` is set only on the piece that completes the file, and only after its CRC matched.
 - **So a file is good only once you see `last`.**
 - An empty file still gets one empty piece with `last` set.
@@ -354,7 +355,7 @@ fbme::Manifest manifest = fbme::Extract(ctx, req);
       if (piece.last) hasher.Finish(file.path);
       return fbme::CallbackAction::kContinue;
     },
-    {.whole_file = false, .chunk_size = 256 << 10}),
+    {.chunk_size = 256 << 10}),
 ```
 
 | `CallbackAction` | Effect |
@@ -511,7 +512,7 @@ req.output = FBME_OUTPUT_CALLBACK;
 req.callback = on_file;
 req.callback_user = my_state;
 req.callback_serial = 1;   /* Optional: one thread, archive order. */
-req.callback_chunked = 1;  /* Optional: pieces of about chunk_size bytes. */
+req.callback_whole_file = 1; /* Optional: whole files instead of pieces. */
 req.chunk_size = 1 << 20;
 ```
 
@@ -1004,6 +1005,18 @@ ctx.effective();  // The numbers actually used after clamping.
 - One `Context` can serve many client threads at once, and the caps apply across all of them.
 - `Request::limits` sets the safety limits: entries per archive, name length, and so on.
 - `max_inner_archives` caps the inner archives held at once (nested kinds), across all requests. Inner archives never take outer archive slots, so nested requests cannot deadlock.
+
+### Memory budget
+
+```cpp
+fbme::Context ctx({.memory_budget_percent = 50,               // half of RAM...
+                   .max_memory_budget = uint64_t{8} << 30});  // ...but at most 8 GB
+ctx.effective().memory_budget;                                // the budget it gives
+```
+
+- `memory_budget` sets the budget in bytes. When it is `0`, the budget is `memory_budget_percent` of RAM (1-100, default 75), at most `max_memory_budget` (default 16 GB). If RAM cannot be read, it is 1 GB.
+- The budget divided by the thread count is the largest file delivered whole (`limits.max_whole_file`), and the budget divided by `max_inner_archives` the largest inner archive decoded into memory.
+- In C, set the same fields in `fbme_context_options`.
 
 ### CPU limit
 

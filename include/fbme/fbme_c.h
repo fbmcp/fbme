@@ -150,6 +150,10 @@ typedef struct fbme_context_options {
   int32_t max_inner_archives;  /* 0 = default. */
   uint64_t memory_budget;      /* 0 = default. */
   int32_t max_cpu_percent;     /* 1-100; 0 = 100 (no limit). */
+  /* When memory_budget is 0: share of RAM (1-100, 0 = 75) and its upper
+   * bound (0 = 16 GB). */
+  int32_t memory_budget_percent;
+  uint64_t max_memory_budget;
 } fbme_context_options;
 
 typedef struct fbme_request {
@@ -171,11 +175,11 @@ typedef struct fbme_request {
   int32_t case_sensitive; /* Non-zero: exact case. */
   int32_t output;         /* FBME_OUTPUT_*. */
   /* FBME_OUTPUT_CALLBACK. Zero values give the C++ defaults: parallel,
-   * whole files, CRC checked. */
+   * pieces, CRC checked. */
   fbme_chunk_fn callback;
   void* callback_user;
   int32_t callback_serial;   /* Non-zero: one thread, archive order. */
-  int32_t callback_chunked;  /* Non-zero: pieces of about chunk_size. */
+  int32_t callback_whole_file; /* Non-zero: one call per whole file. */
   uint64_t chunk_size;       /* 0 = 1 MB. */
   int32_t skip_crc_check;    /* Callback and folder output. */
   int32_t io_mode;           /* FBME_IO_*. */

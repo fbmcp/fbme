@@ -47,6 +47,12 @@ jobs:
           - os: macos-15
             preset: release
             platform: macos-arm64
+          - os: ubuntu-24.04
+            preset: release
+            platform: linux-x64
+          - os: ubuntu-24.04-arm
+            preset: release
+            platform: linux-arm64
           - os: windows-2022
             preset: windows-msvc
             platform: windows-x64
@@ -69,6 +75,9 @@ jobs:
       - name: Install cabextract (independent CAB check)
         if: runner.os == 'macOS'
         run: brew install cabextract
+      - name: Install cabextract (independent CAB check)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cabextract
 
       # LTO is off so the static library holds plain object code. With LTO
       # it would hold compiler-specific bitcode that only the exact same

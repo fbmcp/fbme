@@ -169,9 +169,10 @@ struct CallbackOptions {
   // Several threads call back at once (different files). False: one
   // thread, in archive order, then entry order.
   bool parallel = true;
-  // One call per file with all of its bytes. False: pieces of about
-  // `chunk_size` bytes, so memory stays small for big files.
-  bool whole_file = true;
+  // False (default): pieces of about `chunk_size` bytes, so a file of any
+  // size needs little memory. True: one call per file with all of its
+  // bytes, for files up to `Limits::max_whole_file` only.
+  bool whole_file = false;
   size_t chunk_size = size_t{1} << 20;
   bool verify_crc = true;
 };
@@ -242,9 +243,10 @@ class FBME_API Output {
   }
 
   // Decode each file and call `fn` with its bytes. `fn` takes
-  // (const FileRecord&, ByteView) or (const FileRecord&, const Chunk&) and
-  // returns a CallbackAction or void (void means always continue). With
-  // `parallel` it must be thread-safe. It must not throw.
+  // (const FileRecord&, ByteView) or (const FileRecord&, const Chunk&); it
+  // gets pieces unless `options.whole_file` is set. It returns a
+  // CallbackAction or void (void means always continue). With `parallel` it
+  // must be thread-safe. It must not throw.
   template <typename Fn>
   static Output Callback(Fn fn, CallbackOptions options = {});
 
@@ -526,7 +528,11 @@ struct ContextOptions {
   int max_open_archives = 0;    // Default 8, at most 16.
   int max_active_archives = 0;  // Default 4, at most 8.
   int max_inner_archives = 0;   // Default 4, at most 8.
-  uint64_t memory_budget = 0;   // Default: 25% of RAM, at most 16 GB.
+  uint64_t memory_budget = 0;   // Default: see the two below.
+  // When memory_budget is 0: the share of RAM to use, 1-100 (larger values
+  // are clamped), and its upper bound. 0 means 75 and 16 GB.
+  int memory_budget_percent = 0;
+  uint64_t max_memory_budget = 0;
   // Share of all logical cores this Context may keep busy, 1-100. 0 means
   // 100; larger values are clamped to 100. It caps fbme's own threads only,
   // not other programs. Below 100 it lowers the thread count and paces the

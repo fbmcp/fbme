@@ -27,9 +27,10 @@ for (const fbme::FileRecord& f : manifest) {
   // f.path, f.location.ranges[0].offset / .length, f.method, f.crc32 ...
 }
 
-// Or get the bytes: each file is decoded, CRC-checked and handed over.
+// Or get the bytes: each file is decoded, CRC-checked and handed over in
+// pieces (or whole, with {.whole_file = true}).
 req.output = fbme::Output::Callback(
-    [](const fbme::FileRecord& f, fbme::ByteView bytes) { /* ... */ });
+    [](const fbme::FileRecord& f, const fbme::Chunk& piece) { /* ... */ });
 
 // Or write the files to disk; f.disk_path says where each one landed.
 req.output = fbme::Output::ToFolder("out");

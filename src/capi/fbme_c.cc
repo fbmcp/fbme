@@ -171,6 +171,8 @@ int fbme_context_create(const fbme_context_options* options,
   cpp.max_inner_archives = o.max_inner_archives;
   cpp.memory_budget = o.memory_budget;
   cpp.max_cpu_percent = o.max_cpu_percent;
+  cpp.memory_budget_percent = o.memory_budget_percent;
+  cpp.max_memory_budget = o.max_memory_budget;
   *out = new (std::nothrow) fbme_context(cpp);
   return *out == nullptr ? FBME_OUT_OF_MEMORY : FBME_OK;
 }
@@ -240,7 +242,7 @@ int fbme_extract(fbme_context* context, const fbme_request* request,
   if (callback) {
     fbme::CallbackOptions options;
     options.parallel = r.callback_serial == 0;
-    options.whole_file = r.callback_chunked == 0;
+    options.whole_file = r.callback_whole_file != 0;
     if (r.chunk_size != 0) options.chunk_size = r.chunk_size;
     options.verify_crc = r.skip_crc_check == 0;
     const fbme_chunk_fn fn = r.callback;

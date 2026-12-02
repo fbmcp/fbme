@@ -442,7 +442,7 @@ TEST(ZipStreamTest, FailuresWhileStreaming) {
                            [](const FileRecord&, ByteView) {
                              return CallbackAction::kStopAll;
                            },
-                           {.parallel = false})));
+                           {.parallel = false, .whole_file = true})));
   EXPECT_EQ(m.Summary().files_ok, 1u);
   bool cancelled = false;
   for (const FileRecord& r : m) {
