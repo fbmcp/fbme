@@ -44,8 +44,8 @@
 
 namespace fbme {
 
-inline constexpr int kVersionMajor = 0;
-inline constexpr int kVersionMinor = 5;
+inline constexpr int kVersionMajor = 2;
+inline constexpr int kVersionMinor = 0;
 inline constexpr int kVersionPatch = 0;
 
 // The library version as "major.minor.patch".
