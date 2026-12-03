@@ -278,7 +278,7 @@ class CancelToken {
   std::shared_ptr<std::atomic<bool>> flag_;
 };
 
-// How archive files are read (plan §4.1).
+// How archive files are read (docs/performance/io.md).
 enum class IoMode : uint8_t {
   kAuto,  // Plain reads; memory-map big archives on local disks.
   kRead,  // Always plain reads.
@@ -519,6 +519,41 @@ class FBME_API Manifest {
 };
 
 // ---------------------------------------------------------------------------
+// Licensing
+// ---------------------------------------------------------------------------
+
+enum class LicenseState : uint8_t {
+  kValid = 0,
+  kExpiringSoon = 1,
+  kGracePeriod = 2,
+  kMissing = 3,
+  kInvalidFormat = 4,
+  kUnknownKey = 5,
+  kInvalidSignature = 6,
+  kWrongProduct = 7,
+  kUnsupportedVersion = 8,
+  kRevoked = 9,
+  kClockSkew = 10,
+  kNotYetValid = 11,
+  kExpired = 12,
+};
+
+struct LicenseInfo {
+  LicenseState state = LicenseState::kMissing;
+  bool usable = false;
+  bool in_grace = false;
+  bool expiring_soon = false;
+  int64_t expires_at = 0;     // UTC epoch seconds; 0 = perpetual.
+  int64_t grace_ends_at = 0;  // UTC epoch seconds; 0 = none/perpetual.
+  int max_major = 0;
+  std::string customer;
+  std::string license_id;
+  Status status;
+};
+
+FBME_API LicenseInfo VerifyLicense(std::string_view token);
+
+// ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
 
@@ -539,6 +574,10 @@ struct ContextOptions {
   // threads.
   int max_cpu_percent = 100;
   WorkloadHint hint;
+  // Optional explicit license file path or raw FBM1 token text. When both are
+  // empty, fbme checks FBME_LICENSE, FBME_LICENSE_FILE, and standard paths.
+  std::string license_path;
+  std::string license_text;
 };
 
 // The shared engine: thread pool, caps and scratch memory. Create one and
@@ -563,6 +602,8 @@ class FBME_API Context {
 
   // The limits actually in use.
   const Effective& effective() const;
+  LicenseInfo license_info() const;
+  Status license_status() const;
 
   struct Impl;
   Impl& impl() { return *impl_; }

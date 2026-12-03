@@ -267,7 +267,7 @@ void ReadZipDirectory(const Source& source, RequestState& state,
   }
 
   // Nothing is stored in the arena yet, so it can be replaced by one sized
-  // from the real directory size (plan §4.2).
+  // from the real directory size (docs/performance/memory.md).
   const size_t reserve = static_cast<size_t>(layout->cd_size) * 4;
   if (reserve > kMinArchiveReserve) {
     Result<Arena> arena = Arena::Create(reserve);

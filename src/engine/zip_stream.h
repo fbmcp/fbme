@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// kCabWithZip with InnerZipMode::kStream (plan §7.2): an inner ZIP read
-// front to back while its CAB folder is decoded, never held whole.
+// kCabWithZip with InnerZipMode::kStream (docs/features/nested-archives.md):
+// an inner ZIP read front to back while its CAB folder is decoded, never
+// held whole.
 //
 // Every ZIP entry is preceded by a local header with its name, method and
 // (usually) sizes, so the entries can be found in stream order:

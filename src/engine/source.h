@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The bytes of one input archive: a file on disk (read with positioned
-// reads or memory-mapped) or a client memory span (plan §4.1).
+// reads or memory-mapped) or a client memory span
+// (docs/performance/io.md).
 
 #ifndef FBME_SRC_ENGINE_SOURCE_H_
 #define FBME_SRC_ENGINE_SOURCE_H_

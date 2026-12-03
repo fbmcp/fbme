@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// CAB structure parsing (plan §6): the header, the folder table, the file
-// table, data block headers and the block checksum. Nothing here
-// decompresses data.
+// CAB structure parsing (docs/features/archive-formats.md): the header,
+// the folder table, the file table, data block headers and the block
+// checksum. Nothing here decompresses data.
 //
 // A CAB is a header, then folders, then files, then data blocks. A folder
 // is one compressed stream; its files sit back to back in the decoded

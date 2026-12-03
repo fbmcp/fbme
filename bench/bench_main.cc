@@ -164,7 +164,8 @@ void BenchLibdeflateCrc(const std::vector<uint8_t>& data) {
 
 constexpr size_t kInflateChunk = size_t{1} << 20;
 
-// Plan §13 target: our inflater reaches at least 85% of libdeflate.
+// Target: our inflater reaches at least 85% of libdeflate
+// (docs/performance/decoders.md).
 void BenchInflate(std::string_view label, const std::vector<uint8_t>& data) {
   libdeflate_compressor* c = libdeflate_alloc_compressor(6);
   std::vector<uint8_t> packed(
@@ -239,8 +240,9 @@ void BenchThreadPool() {
   Report("thread_pool/tiny_batches", t, 0, kBatches);
 }
 
-// Plan §13 target: a 100,000-entry central directory filtered in about
-// 2 ms, and locations for ~5% of the entries in under 5 ms.
+// Target: a 100,000-entry central directory filtered in about 2 ms, and
+// locations for ~5% of the entries in under 5 ms
+// (docs/performance/directory-filtering.md).
 void BenchZipDirectory() {
   static const char* const kExts[] = {
       ".sys", ".inf", ".dll", ".exe", ".txt", ".xml",     ".cat",
@@ -296,8 +298,9 @@ void BenchZipDirectory() {
   std::filesystem::remove(path);
 }
 
-// End-to-end callback extraction (plan §13): every file of a ZIP decoded
-// and handed to a callback that only touches the bytes.
+// End-to-end callback extraction (docs/performance/benchmarks.md): every
+// file of a ZIP decoded and handed to a callback that only touches the
+// bytes.
 void BenchZipCallback(const std::vector<uint8_t>& corpus) {
   constexpr size_t kFiles = 2000;
   constexpr size_t kFileSize = 64 << 10;
@@ -351,9 +354,10 @@ void BenchZipCallback(const std::vector<uint8_t>& corpus) {
   std::filesystem::remove(path);
 }
 
-// Folder output (plan §8.2). Each run starts from an empty folder, except
-// the "overwrite" run, which replaces the files of the previous run. The
-// callback run decodes the same files without writing, for comparison.
+// Folder output (docs/performance/folder-writes.md). Each run starts from
+// an empty folder, except the "overwrite" run, which replaces the files of
+// the previous run. The callback run decodes the same files without
+// writing, for comparison.
 void BenchZipFolder(const std::vector<uint8_t>& corpus) {
   const int threads = std::min(GetCpuInfo().performance_cores, 8);
   fbme::Context ctx({.threads = threads});
@@ -420,10 +424,11 @@ void BenchZipFolder(const std::vector<uint8_t>& corpus) {
   std::filesystem::remove_all(dir);
 }
 
-// CAB folders (plan §13 b): one folder decodes on one thread, so this is
-// the single-thread speed of each method. Output is measured in bytes of
-// the matched files. The test writer compresses less well than makecab,
-// so real LZX CABs decode somewhat faster per output byte.
+// CAB folders (docs/performance/decoders.md): one folder decodes on one
+// thread, so this is the single-thread speed of each method. Output is
+// measured in bytes of the matched files. The test writer compresses less
+// well than makecab, so real LZX CABs decode somewhat faster per output
+// byte.
 void BenchCab(const std::vector<uint8_t>& corpus) {
   constexpr size_t kSize = size_t{24} << 20;
   // Text from the corpus, with a stretch of x86-like code for E8.
@@ -472,10 +477,10 @@ void BenchCab(const std::vector<uint8_t>& corpus) {
   }
 }
 
-// Nested kinds (plan §13 c, d): 24 MB of matched files inside an inner
-// archive. ZipWithCab: an LZX CAB stored in, or deflated in, a ZIP.
-// CabWithZip: a ZIP of deflated files in an MSZIP CAB folder, streamed or
-// decoded into memory first.
+// Nested kinds (docs/features/nested-archives.md): 24 MB of matched files
+// inside an inner archive. ZipWithCab: an LZX CAB stored in, or deflated
+// in, a ZIP. CabWithZip: a ZIP of deflated files in an MSZIP CAB folder,
+// streamed or decoded into memory first.
 void BenchNested(const std::vector<uint8_t>& corpus) {
   constexpr size_t kSize = size_t{24} << 20;
   constexpr size_t kFile = size_t{1} << 20;
@@ -541,8 +546,8 @@ void BenchNested(const std::vector<uint8_t>& corpus) {
       fbme::InnerZipMode::kMaterialize);
 }
 
-// Plan §13: many small archives, read with pread and with memory maps
-// (1000 ZIPs of 8 files; items are files).
+// Many small archives, read with pread and with memory maps (1000 ZIPs
+// of 8 files; items are files). See docs/performance/io.md.
 void BenchSmallZips(const std::vector<uint8_t>& corpus) {
   constexpr int kZips = 1000;
   const std::filesystem::path dir =

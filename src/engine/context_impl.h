@@ -9,6 +9,7 @@
 #include "fbme/fbme.h"
 #include "src/engine/format_registry.h"
 #include "src/engine/scratch.h"
+#include "src/license/license.h"
 #include "src/platform/fair_semaphore.h"
 #include "src/platform/thread_pool.h"
 
@@ -18,6 +19,7 @@ struct Context::Impl {
   explicit Impl(const ContextOptions& options);
 
   Context::Effective effective;
+  license::VerifiedLicense license;
   internal::ThreadPool pool;
   // Archives open at once, across all requests and client threads.
   internal::FairSemaphore open_archives;

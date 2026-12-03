@@ -33,8 +33,10 @@ static_assert(offsetof(fbme_byte_range, length) ==
               offsetof(fbme::ByteRange, length));
 
 // Enum values are passed through by casting, so they must agree.
-static_assert(FBME_ALREADY_EXISTS ==
-              static_cast<int>(fbme::StatusCode::kAlreadyExists));
+static_assert(FBME_LICENSE_EXPIRED ==
+              static_cast<int>(fbme::StatusCode::kLicenseExpired));
+static_assert(FBME_LICENSE_STATE_EXPIRED ==
+              static_cast<int>(fbme::LicenseState::kExpired));
 static_assert(FBME_LAYOUT_FLAT == static_cast<int>(fbme::FolderLayout::kFlat));
 static_assert(FBME_LAYOUT_RELATIVE_TO_FOLDER ==
               static_cast<int>(fbme::FolderLayout::kRelativeToFolder));
@@ -69,6 +71,26 @@ std::vector<std::string> Strings(const char* const* items, size_t count) {
 }
 
 int Code(const fbme::Status& s) { return static_cast<int>(s.code()); }
+
+void CopyCString(char* dst, size_t dst_size, std::string_view src) {
+  if (dst_size == 0) return;
+  const size_t n = std::min(src.size(), dst_size - 1);
+  if (n > 0) std::memcpy(dst, src.data(), n);
+  dst[n] = '\0';
+}
+
+void ToCLicenseInfo(const fbme::LicenseInfo& info, fbme_license_info& c) {
+  c.state = static_cast<int32_t>(info.state);
+  c.usable = info.usable ? 1 : 0;
+  c.in_grace = info.in_grace ? 1 : 0;
+  c.expiring_soon = info.expiring_soon ? 1 : 0;
+  c.status = Code(info.status);
+  c.max_major = info.max_major;
+  c.expires_at = info.expires_at;
+  c.grace_ends_at = info.grace_ends_at;
+  CopyCString(c.customer, sizeof(c.customer), info.customer);
+  CopyCString(c.license_id, sizeof(c.license_id), info.license_id);
+}
 
 // Fills a full-size C record from a C++ record.
 void ToC(const fbme::FileRecord& r, fbme_file_record& c) {
@@ -149,7 +171,7 @@ const char* fbme_version(void) {
 
 const char* fbme_status_name(int status) {
   if (status < 0 ||
-      status > static_cast<int>(fbme::StatusCode::kAlreadyExists)) {
+      status > static_cast<int>(fbme::StatusCode::kLicenseExpired)) {
     return "Unknown";
   }
   // StatusCodeName returns views of string literals, which are
@@ -173,8 +195,32 @@ int fbme_context_create(const fbme_context_options* options,
   cpp.max_cpu_percent = o.max_cpu_percent;
   cpp.memory_budget_percent = o.memory_budget_percent;
   cpp.max_memory_budget = o.max_memory_budget;
+  if (o.license_path != nullptr) cpp.license_path = o.license_path;
+  if (o.license_text != nullptr) cpp.license_text = o.license_text;
   *out = new (std::nothrow) fbme_context(cpp);
   return *out == nullptr ? FBME_OUT_OF_MEMORY : FBME_OK;
+}
+
+int fbme_context_license_info(const fbme_context* context,
+                              fbme_license_info* out) {
+  if (context == nullptr || out == nullptr) return FBME_INVALID_ARGUMENT;
+  fbme_license_info c = {};
+  c.size = out->size;
+  ToCLicenseInfo(context->ctx.license_info(), c);
+  std::memcpy(out, &c, UsableSize(out));
+  return FBME_OK;
+}
+
+int fbme_verify_license(const char* token, fbme_license_info* out) {
+  if (out == nullptr) return FBME_INVALID_ARGUMENT;
+  fbme_license_info c = {};
+  c.size = out->size;
+  ToCLicenseInfo(
+      fbme::VerifyLicense(token != nullptr ? std::string_view(token)
+                                           : std::string_view()),
+      c);
+  std::memcpy(out, &c, UsableSize(out));
+  return FBME_OK;
 }
 
 void fbme_context_destroy(fbme_context* context) { delete context; }

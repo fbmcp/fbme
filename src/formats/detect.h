@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Archive type detection from magic bytes. The file extension is never
-// trusted (plan §2.2).
+// trusted (docs/features/archive-formats.md).
 
 #ifndef FBME_SRC_FORMATS_DETECT_H_
 #define FBME_SRC_FORMATS_DETECT_H_

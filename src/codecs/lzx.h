@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// LZX decoder for CAB folders (plan §6, §8.1).
+// LZX decoder for CAB folders (docs/performance/decoders.md).
 //
 // LZX is LZ77 with Huffman codes over a window of 32 KB to 2 MB. The
 // output comes in frames of 32 KB; in a CAB, each data block holds one

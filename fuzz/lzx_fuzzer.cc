@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// libFuzzer target: the LZX decoder on arbitrary input (plan §12).
+// libFuzzer target: the LZX decoder on arbitrary input (docs/testing.md).
 //
 // Input: 1 byte window bits (15 + n % 7), 1 byte skip mask, 2 bytes output
 // size / 16, then the compressed stream. The stream is decoded twice: once

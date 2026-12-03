@@ -29,6 +29,7 @@ add_executable(fbme_tests
   glob_test.cc
   inflate_test.cc
   libdeflate_test.cc
+  license_test.cc
   lzx_test.cc
   matcher_test.cc
   out_path_test.cc
@@ -44,8 +45,22 @@ target_link_libraries(fbme_tests PRIVATE fbme fbme_libdeflate_compress
 target_compile_definitions(fbme_tests PRIVATE
   FBME_TESTDATA_DIR="${PROJECT_SOURCE_DIR}/testdata")
 
+file(READ "${PROJECT_SOURCE_DIR}/testdata/license/vectors.json" FBME_VECTORS_JSON)
+string(JSON FBME_CASES_LEN LENGTH "${FBME_VECTORS_JSON}" "cases")
+math(EXPR FBME_CASES_LAST "${FBME_CASES_LEN} - 1")
+set(FBME_TEST_PERPETUAL_LICENSE "")
+foreach(idx RANGE 0 ${FBME_CASES_LAST})
+  string(JSON case_name GET "${FBME_VECTORS_JSON}" "cases" ${idx} "name")
+  if(case_name STREQUAL "valid_perpetual")
+    string(JSON FBME_TEST_PERPETUAL_LICENSE GET "${FBME_VECTORS_JSON}" "cases" ${idx} "token")
+    break()
+  endif()
+endforeach()
+
 include(GoogleTest)
-gtest_discover_tests(fbme_tests DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(fbme_tests
+  DISCOVERY_MODE PRE_TEST
+  PROPERTIES ENVIRONMENT "FBME_LICENSE=${FBME_TEST_PERPETUAL_LICENSE}")
 
 # Writes the CABs of testdata/cab/ (run by hand when the writer changes).
 add_executable(fbme_make_cab_fixtures tools/make_cab_fixtures.cc)
@@ -64,6 +79,8 @@ if(Python3_FOUND)
             $<TARGET_FILE:fbme_locate_helper>
             ${CMAKE_CURRENT_BINARY_DIR}/verify_locations
             ${FBME_ZIP_FIXTURES})
+  set_tests_properties(PythonVerifyZip PROPERTIES
+    ENVIRONMENT "FBME_LICENSE=${FBME_TEST_PERPETUAL_LICENSE}")
 endif()
 
 # Independent check of CAB decoding with cabextract (libmspack). It runs
@@ -77,4 +94,6 @@ if(Python3_FOUND AND FBME_CABEXTRACT)
             ${FBME_CABEXTRACT} $<TARGET_FILE:fbme_locate_helper>
             ${CMAKE_CURRENT_BINARY_DIR}/verify_cab
             ${FBME_CAB_FIXTURES})
+  set_tests_properties(CabextractVerifyCab PROPERTIES
+    ENVIRONMENT "FBME_LICENSE=${FBME_TEST_PERPETUAL_LICENSE}")
 endif()

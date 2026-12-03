@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // A counting semaphore that serves waiters strictly in arrival order. The
-// Context uses it to cap open archives across all requests (plan §3.2).
+// Context uses it to cap open archives across all requests
+// (docs/performance/scheduling.md).
 
 #ifndef FBME_SRC_PLATFORM_FAIR_SEMAPHORE_H_
 #define FBME_SRC_PLATFORM_FAIR_SEMAPHORE_H_

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// fbme::Extract: runs one request (plan §2, §3.3).
+// fbme::Extract: runs one request (docs/data-flow.md).
 //
 // Every kind, and every format or pair of formats named by Request::format
 // and Request::inner_format, works in all three output modes. Nested
@@ -15,6 +15,7 @@
 // boundaries.
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -47,7 +48,9 @@ constexpr uint64_t kMinWholeFileLimit = uint64_t{64} << 20;
 // in pieces of this size, each written with one call.
 constexpr size_t kFolderChunk = size_t{4} << 20;
 
-// Callback and folder mode (see the top of this file).
+// Callback and folder mode (see the top of this file). Folder mode plans
+// output paths per window, so it keeps fixed windows; callback mode slides:
+// each slot takes the next archive as soon as its last one is done.
 void RunDecodeWindows(RequestState& state,
                       std::vector<ArchiveResult>& results) {
   Context::Impl& ctx = state.context;
@@ -55,6 +58,24 @@ void RunDecodeWindows(RequestState& state,
   const size_t window =
       state.parallel ? static_cast<size_t>(ctx.effective.max_active_archives)
                      : 1;
+  if (state.folder == nullptr && window > 1 && inputs.size() > 1) {
+    std::atomic<size_t> next{0};
+    auto slot = [&](size_t) {
+      for (;;) {
+        const size_t i = next.fetch_add(1, std::memory_order_relaxed);
+        if (i >= inputs.size()) return;
+        internal::SemaphoreSlot open(ctx.open_archives, 1);
+        internal::SemaphoreSlot active(ctx.active_archives, 1);
+        std::vector<std::optional<Source>> sources(1);
+        internal::ProcessArchive(inputs[i], state, state.matcher, false,
+                                 results[i], &sources[0]);
+        internal::RunJobs(state, std::span<ArchiveResult>(results.data() + i, 1),
+                          sources);
+      }
+    };
+    ctx.pool.ParallelFor(std::min(window, inputs.size()), slot);
+    return;
+  }
   for (size_t start = 0; start < inputs.size(); start += window) {
     const size_t count = std::min(window, inputs.size() - start);
     // All slots of the window at once (see FairSemaphore::Acquire).
@@ -119,13 +140,16 @@ Status Validate(const Request& request) {
 }  // namespace
 
 Manifest Extract(Context& context, const Request& request) {
+  Context::Impl& ctx = context.impl();
+  if (Status lic = license::CheckCachedLicense(ctx.license); !lic.ok()) {
+    return ManifestBuilder::Error(lic);
+  }
   const Status valid = Validate(request);
   if (!valid.ok()) return ManifestBuilder::Error(valid);
   Result<Matcher> matcher =
       Matcher::Create(request.folder, request.match, request.recursive);
   if (!matcher.ok()) return ManifestBuilder::Error(matcher.status());
 
-  Context::Impl& ctx = context.impl();
   uint64_t whole_file_limit = request.limits.max_whole_file;
   if (whole_file_limit == 0) {
     whole_file_limit =
@@ -201,7 +225,8 @@ Manifest Extract(Context& context, const Request& request) {
   std::vector<ArchiveResult> results(request.archives.size());
   if (!state.decode && !nested) {
     ctx.pool.ParallelFor(results.size(), [&](size_t i) {
-      // Caps the archives open at once across all requests (plan §3.2).
+      // Caps the archives open at once across all requests
+      // (docs/performance/scheduling.md).
       internal::SemaphoreSlot slot(ctx.open_archives);
       internal::ProcessArchive(request.archives[i], state, state.matcher, false,
                                results[i], nullptr);

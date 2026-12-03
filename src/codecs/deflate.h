@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Whole-buffer Deflate with libdeflate, the primary decoder for ordinary
-// ZIP entries that fit in memory (plan §8.1).
+// ZIP entries that fit in memory (docs/performance/decoders.md).
 
 #ifndef FBME_SRC_CODECS_DEFLATE_H_
 #define FBME_SRC_CODECS_DEFLATE_H_

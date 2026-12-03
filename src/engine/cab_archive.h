@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// One CAB input (plan §6): directory, matching and records with
-// locations, then (in callback and folder mode) one decoding job per
-// folder that holds a match.
+// One CAB input (docs/features/archive-formats.md): directory, matching
+// and records with locations, then (in callback and folder mode) one
+// decoding job per folder that holds a match.
 //
 // A folder is one compressed stream, so its files can only be reached by
 // decoding it from the start. A job decodes its folder block by block,

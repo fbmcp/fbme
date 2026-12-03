@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// kZipWithCab, kCabWithZip and kCabWithCab (plan §7): files inside the
-// inner archives found in each outer archive. Nesting is exactly one level.
+// kZipWithCab, kCabWithZip and kCabWithCab (docs/features/nested-archives.md):
+// files inside the inner archives found in each outer archive. Nesting is
+// exactly one level.
 //
 // For each window of outer archives:
 //   1. Read the outer directories with the candidate matcher ("*.cab" /
@@ -27,6 +28,7 @@
 //   4. An outer archive with no inner archive gets kNoInnerArchive.
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -455,7 +457,8 @@ void NestedWindow::Stream(std::span<Candidate> batch,
 
 void NestedWindow::RunBatch(size_t begin, size_t end) {
   const std::span<Candidate> batch(candidates_.data() + begin, end - begin);
-  // Inner archives held at once, across all requests (plan §3.2, §7.3).
+  // Inner archives held at once, across all requests
+  // (docs/features/nested-archives.md).
   SemaphoreSlot slots(ctx_.inner_archives, static_cast<int>(batch.size()));
   const bool stopped = state_.Stopped();
   bool any_stream = false;
@@ -626,15 +629,27 @@ void RunNested(RequestState& state, const Matcher& candidates,
   const size_t window =
       state.parallel ? static_cast<size_t>(ctx.effective.max_active_archives)
                      : 1;
-  for (size_t start = 0; start < results.size(); start += window) {
-    const size_t count = std::min(window, results.size() - start);
-    // All slots of the window at once (see FairSemaphore::Acquire).
-    SemaphoreSlot open(ctx.open_archives, static_cast<int>(count));
-    SemaphoreSlot active(ctx.active_archives, static_cast<int>(count));
-    NestedWindow w(state, candidates,
-                   std::span<ArchiveResult>(results.data() + start, count),
-                   start);
-    w.Run();
+  // A sliding window: each slot takes the next outer archive as soon as its
+  // last one is done, so a slow archive holds one slot, not a whole window
+  // (docs/performance/scheduling.md). Records stay in input order: each
+  // archive has its own result.
+  std::atomic<size_t> next{0};
+  auto slot = [&](size_t) {
+    for (;;) {
+      const size_t i = next.fetch_add(1, std::memory_order_relaxed);
+      if (i >= results.size()) return;
+      SemaphoreSlot open(ctx.open_archives, 1);
+      SemaphoreSlot active(ctx.active_archives, 1);
+      NestedWindow w(state, candidates,
+                     std::span<ArchiveResult>(results.data() + i, 1), i);
+      w.Run();
+    }
+  };
+  const size_t slots = std::min(window, results.size());
+  if (slots <= 1) {
+    slot(0);
+  } else {
+    ctx.pool.ParallelFor(slots, slot);
   }
 }
 

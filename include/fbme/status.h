@@ -38,6 +38,9 @@ enum class StatusCode : uint8_t {
   kIo,
   kCorruptData,    // Compressed data is invalid.
   kAlreadyExists,  // Folder output: the output path is taken.
+  kLicenseMissing,
+  kLicenseInvalid,
+  kLicenseExpired,
 };
 
 // Short, stable name of a code, for example "CrcMismatch".

@@ -69,7 +69,27 @@ enum {
   FBME_BUSY = 17,
   FBME_IO = 18,
   FBME_CORRUPT_DATA = 19,
-  FBME_ALREADY_EXISTS = 20
+  FBME_ALREADY_EXISTS = 20,
+  FBME_LICENSE_MISSING = 21,
+  FBME_LICENSE_INVALID = 22,
+  FBME_LICENSE_EXPIRED = 23
+};
+
+/* Same values as fbme::LicenseState. */
+enum {
+  FBME_LICENSE_STATE_VALID = 0,
+  FBME_LICENSE_STATE_EXPIRING_SOON = 1,
+  FBME_LICENSE_STATE_GRACE_PERIOD = 2,
+  FBME_LICENSE_STATE_MISSING = 3,
+  FBME_LICENSE_STATE_INVALID_FORMAT = 4,
+  FBME_LICENSE_STATE_UNKNOWN_KEY = 5,
+  FBME_LICENSE_STATE_INVALID_SIGNATURE = 6,
+  FBME_LICENSE_STATE_WRONG_PRODUCT = 7,
+  FBME_LICENSE_STATE_UNSUPPORTED_VERSION = 8,
+  FBME_LICENSE_STATE_REVOKED = 9,
+  FBME_LICENSE_STATE_CLOCK_SKEW = 10,
+  FBME_LICENSE_STATE_NOT_YET_VALID = 11,
+  FBME_LICENSE_STATE_EXPIRED = 12
 };
 
 enum {
@@ -154,7 +174,23 @@ typedef struct fbme_context_options {
    * bound (0 = 16 GB). */
   int32_t memory_budget_percent;
   uint64_t max_memory_budget;
+  const char* license_path; /* Optional explicit license file path (UTF-8). */
+  const char* license_text; /* Optional raw FBM1 token text (UTF-8). */
 } fbme_context_options;
+
+typedef struct fbme_license_info {
+  uint32_t size;
+  int32_t state;         /* FBME_LICENSE_STATE_*. */
+  int32_t usable;        /* Non-zero when valid, expiring soon, or in grace. */
+  int32_t in_grace;      /* Non-zero during grace period. */
+  int32_t expiring_soon; /* Non-zero within warn_days of expiration. */
+  int32_t status;        /* FBME_OK or FBME_LICENSE_*. */
+  int32_t max_major;
+  int64_t expires_at;    /* UTC epoch seconds; 0 = perpetual. */
+  int64_t grace_ends_at; /* UTC epoch seconds; 0 = none/perpetual. */
+  char customer[128];
+  char license_id[64];
+} fbme_license_info;
 
 typedef struct fbme_request {
   uint32_t size;
@@ -263,6 +299,9 @@ FBME_API const char* fbme_status_name(int status);
 /* `options` may be NULL for defaults. */
 FBME_API int fbme_context_create(const fbme_context_options* options,
                                  fbme_context** out);
+FBME_API int fbme_context_license_info(const fbme_context* context,
+                                       fbme_license_info* out);
+FBME_API int fbme_verify_license(const char* token, fbme_license_info* out);
 FBME_API void fbme_context_destroy(fbme_context* context);
 
 /* A token that cancels a running request from any thread. One token can

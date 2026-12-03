@@ -51,6 +51,12 @@ std::string_view StatusCodeName(StatusCode code) {
       return "CorruptData";
     case StatusCode::kAlreadyExists:
       return "AlreadyExists";
+    case StatusCode::kLicenseMissing:
+      return "LicenseMissing";
+    case StatusCode::kLicenseInvalid:
+      return "LicenseInvalid";
+    case StatusCode::kLicenseExpired:
+      return "LicenseExpired";
   }
   return "Unknown";
 }

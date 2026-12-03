@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // libFuzzer target: our inflater against libdeflate, and streaming against
-// whole-buffer decoding (plan §12).
+// whole-buffer decoding (docs/testing.md).
 //
 // Input: 2 bytes output size / 4, 1 byte piece size, 1 byte flags, then the
 // compressed stream. Any disagreement aborts.

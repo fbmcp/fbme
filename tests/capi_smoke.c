@@ -17,7 +17,14 @@ int fbme_test_c_smoke(const char* zip_path, const char* folder,
   size_t i;
   int ok = 0;
 
+  fbme_license_info lic;
   if (fbme_context_create(NULL, &ctx) != FBME_OK) return -1;
+  memset(&lic, 0, sizeof(lic));
+  lic.size = sizeof(lic);
+  if (fbme_context_license_info(ctx, &lic) != FBME_OK || !lic.usable) {
+    fbme_context_destroy(ctx);
+    return -1;
+  }
   archives[0] = zip_path;
   extensions[0] = extension;
   memset(&req, 0, sizeof(req));
@@ -77,7 +84,14 @@ int fbme_test_c_callback(const char* zip_path, const char* extension,
   struct CallbackTotals totals = {0, 0};
   fbme_request req;
 
+  fbme_license_info lic;
   if (fbme_context_create(NULL, &ctx) != FBME_OK) return -1;
+  memset(&lic, 0, sizeof(lic));
+  lic.size = sizeof(lic);
+  if (fbme_context_license_info(ctx, &lic) != FBME_OK || !lic.usable) {
+    fbme_context_destroy(ctx);
+    return -1;
+  }
   archives[0] = zip_path;
   extensions[0] = extension;
   memset(&req, 0, sizeof(req));

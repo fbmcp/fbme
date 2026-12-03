@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// A fixed thread pool with "caller runs" batches (plan §3.2, §3.3).
+// A fixed thread pool with "caller runs" batches
+// (docs/performance/scheduling.md).
 //
 // One pool lives in each Context and is shared by every request. A batch is
 // a list of jobs [0, count). Jobs are handed out with one atomic counter, so

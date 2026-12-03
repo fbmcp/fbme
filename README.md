@@ -2,16 +2,9 @@
 
 # fbme
 
-fbme is a fast bare metal extractor. It is a C++ library (with a C API) that pulls only the files you ask for out of ZIP, CAB, ZIP-with-CAB and CAB-with-ZIP archives, as fast as the hardware allows.
+fbme is a fast bare metal extractor. It is a C++20 library with a C API that pulls only the files you ask for out of ZIP and CAB archives, including CABs inside ZIPs and ZIPs inside CABs. It reads only the archive directories, keeps only matching files, and either reports where their bytes are, hands the bytes to a callback, or writes them to a folder.
 
-> **Status: all 7 phases are built.** All four archive kinds (ZIP, CAB, ZIP-with-CAB, CAB-with-ZIP) work in all three output modes:
-> - **Locations:** fbme tells you exactly where each matching file's bytes are.
-> - **Callback:** fbme decodes each file and hands you its bytes, whole or in pieces, with early stop and cancellation.
-> - **Folder:** fbme writes each file to disk, in one of three layouts, with safe names and a choice of what happens when a file already exists.
->
-> A ZIP inside a CAB is streamed as the CAB decodes, and checked against its central directory at the end.
->
-> The Windows code is written and has a CI job (`.github/workflows/ci.yml`), but it has not been compiled or run yet.
+In fbmcp, fbme is the extraction stage that the fbmcp-w agent calls before fbmp parses the files ([docs/system.md](docs/system.md)).
 
 ```cpp
 fbme::Context ctx;
@@ -20,33 +13,16 @@ fbme::Request req{
     .kind = fbme::ArchiveKind::kZip,
     .folder = "drivers/x64",
     .match = fbme::Match::Ext({".sys", ".inf"}),
-    .output = fbme::Output::Locations(),
+    .output = fbme::Output::Locations(),  // or Callback(fn), ToFolder("out")
 };
 fbme::Manifest manifest = fbme::Extract(ctx, req);
-for (const fbme::FileRecord& f : manifest) {
-  // f.path, f.location.ranges[0].offset / .length, f.method, f.crc32 ...
-}
-
-// Or get the bytes: each file is decoded, CRC-checked and handed over in
-// pieces (or whole, with {.whole_file = true}).
-req.output = fbme::Output::Callback(
-    [](const fbme::FileRecord& f, const fbme::Chunk& piece) { /* ... */ });
-
-// Or write the files to disk; f.disk_path says where each one landed.
-req.output = fbme::Output::ToFolder("out");
 ```
 
-## Support
+A license token is required to run requests ([docs/features/licensing.md](docs/features/licensing.md)).
 
-| | |
-|---|---|
-| Archive kinds | `kZip`, `kCab`, `kZipWithCab`, `kCabWithZip`, `kCabWithCab`: all done |
-| ZIP methods | Stored, Deflate (libdeflate), Deflate64: all done |
-| CAB methods | Stored, MSZIP, LZX (all window sizes, E8): all done. Quantum is not supported. Files split across a multi-cabinet set are reported as `kMissingCabinet`. |
-| Platforms | macOS ARM64, Windows x86-64 |
-| Outputs | byte locations, bytes to a callback, write to a folder: all done |
+## Build and test
 
-## Build
+Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). Platforms: macOS ARM64; the Windows x64 code is written but not yet compiled or run.
 
 ```sh
 cmake --preset release
@@ -54,14 +30,32 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-For the fastest build, use profile-guided optimisation: `cmake --preset pgo-gen && cmake --build --preset pgo-gen --target pgo-train`, then `cmake --preset pgo-use && cmake --build --preset pgo-use`.
+Link with `fbme::fbme` (static) or `fbme::fbme_shared`, and include `fbme/fbme.h` or `fbme/fbme_c.h`.
 
-Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). GoogleTest is downloaded at configure time, for tests only.
+## Documentation
 
-## Docs
-
-- [docs/quickstart.md](docs/quickstart.md): the three output modes, examples in C++, C and C#, reading bytes from locations, building, testing, benchmarking.
-- [docs/architecture.md](docs/architecture.md): how fbme works inside.
+- [docs/system.md](docs/system.md): the fbmcp system and where fbme fits
+- [docs/architecture.md](docs/architecture.md): layers and modules
+- [docs/data-flow.md](docs/data-flow.md): one request, end to end
+- [docs/testing.md](docs/testing.md): tests, fuzzing, CI
+- Features
+  - [archive-formats.md](docs/features/archive-formats.md): ZIP, CAB, detection, locations
+  - [matching.md](docs/features/matching.md): folder, extensions, globs
+  - [output-modes.md](docs/features/output-modes.md): locations, callback, folder
+  - [nested-archives.md](docs/features/nested-archives.md): archives inside archives
+  - [limits-and-statuses.md](docs/features/limits-and-statuses.md): safety limits and status codes
+  - [context.md](docs/features/context.md): threads, caps, memory budget, CPU limit
+  - [c-api.md](docs/features/c-api.md): the C API
+  - [licensing.md](docs/features/licensing.md): license tokens
+- Performance
+  - [memory.md](docs/performance/memory.md): arenas, scratch reuse
+  - [io.md](docs/performance/io.md): reads, maps, merged reads
+  - [directory-filtering.md](docs/performance/directory-filtering.md): matching while walking the directory
+  - [scheduling.md](docs/performance/scheduling.md): thread pool, windows, CPU governor
+  - [decoders.md](docs/performance/decoders.md): inflater, LZX, CRC
+  - [folder-writes.md](docs/performance/folder-writes.md): writing files
+  - [pgo.md](docs/performance/pgo.md): build flags and PGO
+  - [benchmarks.md](docs/performance/benchmarks.md): `fbme_bench`
 
 ## License
 

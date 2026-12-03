@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Writing extracted files to disk (plan §8.2).
+// Writing extracted files to disk (docs/performance/folder-writes.md).
 //
 // With many small files, creating files costs more than decoding them, so
 // this layer keeps every file to a few system calls: one create, one

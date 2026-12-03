@@ -3,7 +3,7 @@
 
 // ZIP structure parsing: end of central directory (with ZIP64 and
 // prepended data), central directory entries, extra fields and local
-// headers (plan §5). Nothing here decompresses data.
+// headers (docs/features/archive-formats.md). Nothing here decompresses data.
 
 #ifndef FBME_SRC_FORMATS_ZIP_H_
 #define FBME_SRC_FORMATS_ZIP_H_
@@ -101,7 +101,7 @@ Result<uint64_t> ReadZipDataOffset(const Source& source, uint64_t local_offset);
 // The same for many entries: out[i] is the data offset for locals[i].
 // Headers less than `coalesce_gap` apart are fetched with one read, so a
 // thousand matches cost a handful of reads instead of a thousand
-// (plan §4.1). Sources with a view are parsed in place.
+// (docs/performance/io.md). Sources with a view are parsed in place.
 void ReadZipDataOffsets(const Source& source, std::span<const uint64_t> locals,
                         uint64_t coalesce_gap, std::span<Result<uint64_t>> out);
 

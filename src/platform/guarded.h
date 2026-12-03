@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Turns a failed read of a memory-mapped file into an error instead of a
-// crash (plan §4.1).
+// crash (docs/performance/io.md).
 //
 // On Windows, reading a mapped page whose disk or network share has gone
 // raises EXCEPTION_IN_PAGE_ERROR. GuardedCall runs a function inside a

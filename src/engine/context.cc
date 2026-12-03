@@ -55,6 +55,8 @@ Context::Effective Resolve(const ContextOptions& options) {
 
 Context::Impl::Impl(const ContextOptions& options)
     : effective(Resolve(options)),
+      license(
+          license::ResolveAndVerify(options.license_text, options.license_path)),
       pool(effective.threads, effective.busy_cores),
       open_archives(effective.max_open_archives),
       active_archives(effective.max_active_archives),
@@ -74,6 +76,32 @@ Context::~Context() = default;
 
 const Context::Effective& Context::effective() const {
   return impl_->effective;
+}
+
+LicenseInfo Context::license_info() const {
+  LicenseInfo info = impl_->license.info;
+  const Status current = license::CheckCachedLicense(impl_->license);
+  if (!current.ok() && info.usable) {
+    info.state = LicenseState::kExpired;
+    info.usable = false;
+    info.in_grace = false;
+    info.expiring_soon = false;
+    info.status = current;
+  }
+  return info;
+}
+
+Status Context::license_status() const {
+  return license::CheckCachedLicense(impl_->license);
+}
+
+LicenseInfo VerifyLicense(std::string_view token) {
+  const std::vector<license::PublicKeyEntry> keys =
+      license::DefaultPublicKeys();
+  return license::VerifyToken(token, "fbme", kVersionMajor, keys,
+                              license::CurrentUnixSeconds(),
+                              license::BuildEpochUnix(), license::RevokedJtis())
+      .info;
 }
 
 }  // namespace fbme

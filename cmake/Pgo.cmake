@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
-# Profile-guided optimisation (plan §11): build with FBME_PGO=generate, run
-# the benchmark harness as the training workload, then build again with
-# FBME_PGO=use. The presets do this in three commands:
+# Profile-guided optimisation (docs/performance/pgo.md): build with
+# FBME_PGO=generate, run the benchmark harness as the training workload,
+# then build again with FBME_PGO=use. The presets do this in three commands:
 #   cmake --preset pgo-gen && cmake --build --preset pgo-gen --target pgo-train
 #   cmake --preset pgo-use && cmake --build --preset pgo-use
 # The profile covers the library and the vendored libdeflate alike.

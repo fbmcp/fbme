@@ -3,7 +3,7 @@
 
 // libFuzzer target: a whole request on an arbitrary "ZIP" in memory, in
 // locations mode and in both callback modes, and as the outer archive of
-// the nested kind (plan §12). Checks that
+// the nested kind (docs/testing.md). Checks that
 // reported ranges stay inside the input, and that every file reported OK
 // was delivered completely with the right CRC.
 

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Hard caps on threads and archives (plan §3.2).
+// Hard caps on threads and archives (docs/features/context.md).
 //
 // More threads or more open archives do not make extraction faster past a
 // small number; they only cost memory, handles and disk contention. The

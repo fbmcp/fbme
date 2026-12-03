@@ -3,7 +3,7 @@
 
 // libFuzzer target: a whole kCab request on an arbitrary "CAB" in memory,
 // in locations mode and in both callback modes, and as the outer archive
-// of kCabWithZip (plan §12). Checks that
+// of kCabWithZip (docs/testing.md). Checks that
 // reported ranges stay inside the input, and that every file reported OK
 // was delivered exactly once and completely. (CAB files have no CRC.)
 // For kCabWithZip it also compares streaming with materializing.

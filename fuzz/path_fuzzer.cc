@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// libFuzzer target: names from archives (plan §12).
+// libFuzzer target: names from archives (docs/testing.md).
 //
 // 1. Output path cleaning: a path that passes must be relative, made only
 //    of safe components, and come out the same when cleaned again.

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Our own Deflate and Deflate64 decoder (plan §8.1).
+// Our own Deflate and Deflate64 decoder (docs/performance/decoders.md).
 //
 // libdeflate decodes whole buffers and is used for ordinary Deflate files
 // that fit in memory. This decoder covers what libdeflate cannot:

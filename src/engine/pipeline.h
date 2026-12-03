@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Steps of a request shared by plain and nested archives: opening an input
-// and reading its directory, and running decoding jobs (plan §3.3).
+// and reading its directory, and running decoding jobs
+// (docs/performance/scheduling.md).
 
 #ifndef FBME_SRC_ENGINE_PIPELINE_H_
 #define FBME_SRC_ENGINE_PIPELINE_H_
