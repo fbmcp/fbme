@@ -45,7 +45,7 @@ Link with `fbme::fbme` (static) or `fbme::fbme_shared`, and include `fbme/fbme.h
   - [nested-archives.md](docs/features/nested-archives.md): archives inside archives
   - [limits-and-statuses.md](docs/features/limits-and-statuses.md): safety limits and status codes
   - [context.md](docs/features/context.md): threads, caps, memory budget, CPU limit
-  - [c-api.md](docs/features/c-api.md): the C API
+  - [c-api.md](docs/features/c-api.md): the C API and its C# binding (`bindings/csharp`)
   - [licensing.md](docs/features/licensing.md): license tokens
 - Performance
   - [memory.md](docs/performance/memory.md): arenas, scratch reuse

@@ -2,7 +2,7 @@
 
 # The fbmcp system, and where fbme fits
 
-fbmcp finds files inside archives, parses the logs in them, and reports the records. It is built from six repositories.
+fbmcp finds files inside archives, parses the logs in them, and reports the records. It is built from seven repositories.
 
 | Repository | What it is | Language |
 |---|---|---|
@@ -12,6 +12,7 @@ fbmcp finds files inside archives, parses the logs in them, and reports the reco
 | **fbmcp-w** | The agent. It runs workflows: fbme extracts, fbmp parses, fbmdr reports. It has a CLI, a hash-chained audit trail, and a remote mode. | .NET 10 |
 | **fbmcp-c** | The server. It gives agents their config and work, receives run events and results, stores rows and summaries in PostgreSQL, and serves the portal. | ASP.NET Core, .NET 10 |
 | **daph** | The portal: graphs of rows and summaries, and the settings (workflows, agents). | Angular single-page app |
+| **fbmcp-ai** | AI access: the MCP server fbmcp-query answers questions such as "errors per terminal last week" from fbmcp-c's data. Read-only, keeps no data. | ASP.NET Core, .NET 10 |
 
 ## How they connect
 
@@ -21,6 +22,8 @@ fbmcp finds files inside archives, parses the logs in them, and reports the reco
                └───────────────── fbmcp-w (agent) ─────────────────┘                 ▼
                                       │  agent API (HTTPS): config, work leases,  fbmcp-c ◀── operator API ── daph
                                       └─ run events, audit trail ───────────────▶  (PostgreSQL)    (/api/v1/)
+                                                                                     ▲
+                                                       AI assistants ── MCP ──▶ fbmcp-query (fbmcp-ai, read-only)
 ```
 
 - **fbme, fbmp and fbmdr are libraries.** They have no network code of their own, except fbmdr's HTTP reporter. They do not depend on each other.
@@ -28,6 +31,7 @@ fbmcp finds files inside archives, parses the logs in them, and reports the reco
 - **fbmcp-w talks to fbmcp-c** over its agent API (`fbmcp-c/docs/api/agent.openapi.json`).
 - **fbmdr's HTTP reporter** can send rows and summaries to fbmcp-c's ingest API.
 - **daph** reads and writes only through fbmcp-c's operator API (`/api/v1/`).
+- **fbmcp-query**, the MCP server in fbmcp-ai, only reads that same API. It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
 - A separate repository, **fbmcp-l**, defines the `FBM1` license tokens and issues them. fbme, fbmp, fbmcp-w, fbmcp-c and daph check them. See [features/licensing.md](features/licensing.md).
 
 ## fbme's place

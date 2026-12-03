@@ -77,3 +77,12 @@ Cancel from another thread with `fbme_cancel_token_create`, `req.cancel = token`
 | `fbme_context_license_info`, `fbme_verify_license` | License state of a Context, or of any token. See [licensing.md](licensing.md). |
 
 What each field means is the same as in C++: see [output-modes.md](output-modes.md), [matching.md](matching.md) and [context.md](context.md).
+
+## C# binding
+
+`bindings/csharp/Fbme` is the C# binding of this C API: P/Invoke declarations and safe wrappers (`FbmeContext`, `FbmeRequest`, `FbmeManifest`).
+fbmcp-w and fbmcp-ai's fbme-mcp reference it as a project; it targets .NET 8 or later.
+
+- It loads libfbme from the file in `FBME_LIBRARY`, else from `runtimes/<rid>/native/` next to the program, else with .NET's default search (`FbmeLibrary.cs`).
+- The native library is not part of the project: a host builds it with CMake (`-DFBME_BUILD_SHARED=ON`) and copies it next to the program.
+- The C structs are mirrored by hand. fbmcp-w's ABI tests compare their sizes and field offsets with the C headers.

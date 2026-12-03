@@ -6,3 +6,7 @@
 .cache/
 compile_commands.json
 .DS_Store
+
+# .NET build output (bindings/csharp)
+bin/
+obj/
