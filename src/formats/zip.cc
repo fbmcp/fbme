@@ -5,8 +5,7 @@
 
 #include <algorithm>
 
-#include "libdeflate.h"
-
+#include "src/codecs/crc32.h"
 #include "src/core/text.h"
 
 namespace fbme::internal {
@@ -205,7 +204,7 @@ std::span<const uint8_t> ZipUnicodePath(const ZipCentralEntry& entry) {
     if (id != kUnicodePathExtraId) return true;
     if (d.size() >= 5 && d[0] == 1) {
       const uint32_t crc = Load32Le(d.data() + 1);
-      if (crc == libdeflate_crc32(0, entry.name.data(), entry.name.size())) {
+      if (crc == Crc32(0, entry.name)) {
         result = d.subspan(5);
       }
     }

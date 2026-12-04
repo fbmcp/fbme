@@ -214,12 +214,12 @@ typedef struct fbme_request {
    * pieces, CRC checked. */
   fbme_chunk_fn callback;
   void* callback_user;
-  int32_t callback_serial;   /* Non-zero: one thread, archive order. */
+  int32_t callback_serial;     /* Non-zero: one thread, archive order. */
   int32_t callback_whole_file; /* Non-zero: one call per whole file. */
-  uint64_t chunk_size;       /* 0 = 1 MB. */
-  int32_t skip_crc_check;    /* Callback and folder output. */
-  int32_t io_mode;           /* FBME_IO_*. */
-  fbme_cancel_token* cancel; /* NULL = not cancellable. */
+  uint64_t chunk_size;         /* 0 = 1 MB. */
+  int32_t skip_crc_check;      /* Callback and folder output. */
+  int32_t io_mode;             /* FBME_IO_*. */
+  fbme_cancel_token* cancel;   /* NULL = not cancellable. */
   /* FBME_OUTPUT_FOLDER. Zero values give the C++ defaults: one folder per
    * archive, replace existing files, keep times and attributes. */
   const char* output_dir; /* UTF-8; created if needed. */

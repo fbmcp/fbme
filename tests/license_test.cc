@@ -4,8 +4,8 @@
 #include "src/license/license.h"
 
 #include <array>
-#include <cstdlib>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -30,8 +30,8 @@ std::vector<uint8_t> HexToBytes(std::string_view hex) {
     return static_cast<uint8_t>(c - 'A' + 10);
   };
   for (size_t i = 0; i + 1 < hex.size(); i += 2) {
-    out.push_back(static_cast<uint8_t>((nibble(hex[i]) << 4) |
-                                       nibble(hex[i + 1])));
+    out.push_back(
+        static_cast<uint8_t>((nibble(hex[i]) << 4) | nibble(hex[i + 1])));
   }
   return out;
 }
@@ -109,8 +109,7 @@ TEST(LicenseEd25519Test, Rfc8032Vectors) {
       {"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
        "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"},
-      {"3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
-       "72",
+      {"3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
        "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
        "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"},
       {"fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
@@ -124,8 +123,8 @@ TEST(LicenseEd25519Test, Rfc8032Vectors) {
     const std::vector<uint8_t> sig = HexToBytes(v.sig_hex);
     ASSERT_EQ(pub.size(), 32u);
     ASSERT_EQ(sig.size(), 64u);
-    EXPECT_TRUE(license::VerifyEd25519(msg.data(), msg.size(), sig.data(),
-                                       pub.data()));
+    EXPECT_TRUE(
+        license::VerifyEd25519(msg.data(), msg.size(), sig.data(), pub.data()));
 
     std::vector<uint8_t> bad_sig = sig;
     bad_sig[10] ^= 0x01;
@@ -134,14 +133,14 @@ TEST(LicenseEd25519Test, Rfc8032Vectors) {
 
     std::vector<uint8_t> non_canon_s = sig;
     non_canon_s[63] = 0xff;
-    EXPECT_FALSE(license::VerifyEd25519(
-        msg.data(), msg.size(), non_canon_s.data(), pub.data()));
+    EXPECT_FALSE(license::VerifyEd25519(msg.data(), msg.size(),
+                                        non_canon_s.data(), pub.data()));
   }
 }
 
 TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
-  const std::string json =
-      ReadAll(std::filesystem::path(FBME_TESTDATA_DIR) / "license/vectors.json");
+  const std::string json = ReadAll(std::filesystem::path(FBME_TESTDATA_DIR) /
+                                   "license/vectors.json");
   ASSERT_FALSE(json.empty());
 
   const std::string product = ExtractJsonStringField(json, "product");
@@ -150,7 +149,8 @@ TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
       static_cast<int>(ExtractJsonIntField(json, "currentMajor", 0));
   const int64_t now_unix = ExtractJsonIntField(json, "nowUnix", 0);
   const int64_t build_epoch = ExtractJsonIntField(json, "buildEpochUnix", 0);
-  // The test key that signs the vectors, read from the vectors file. The library never trusts it.
+  // The test key that signs the vectors, read from the vectors file. The
+  // library never trusts it.
   const std::string test_kid = ExtractJsonStringField(json, "testKid");
   const std::vector<uint8_t> test_pub =
       HexToBytes(ExtractJsonStringField(json, "testPublicKeyHex"));
@@ -178,23 +178,22 @@ TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
 
     const std::string name = ExtractJsonStringField(obj, "name");
     const std::string token = ExtractJsonStringField(obj, "token");
-    const std::string expected_str = ExtractJsonStringField(obj, "expectedState");
-    const int major_override =
-        static_cast<int>(ExtractJsonIntField(obj, "currentMajorOverride",
-                                             current_major));
+    const std::string expected_str =
+        ExtractJsonStringField(obj, "expectedState");
+    const int major_override = static_cast<int>(
+        ExtractJsonIntField(obj, "currentMajorOverride", current_major));
     const int64_t now_override =
         ExtractJsonIntField(obj, "nowUnixOverride", now_unix);
 
     const LicenseState expected = ParseStateName(expected_str);
-    const license::VerifiedLicense res = license::VerifyToken(
-        token, product, major_override, test_keys, now_override,
-        build_epoch, revoked);
+    const license::VerifiedLicense res =
+        license::VerifyToken(token, product, major_override, test_keys,
+                             now_override, build_epoch, revoked);
 
     EXPECT_EQ(res.info.state, expected) << "vector=" << name;
-    const bool expected_usable =
-        (expected == LicenseState::kValid ||
-         expected == LicenseState::kExpiringSoon ||
-         expected == LicenseState::kGracePeriod);
+    const bool expected_usable = (expected == LicenseState::kValid ||
+                                  expected == LicenseState::kExpiringSoon ||
+                                  expected == LicenseState::kGracePeriod);
     EXPECT_EQ(res.info.usable, expected_usable) << "vector=" << name;
 
     ++count;
@@ -204,8 +203,8 @@ TEST(LicenseVectorsTest, MatchesAllGoldenVectors) {
 }
 
 TEST(LicenseContextTest, EnforcesOnExtractAndSupportsTextAndPath) {
-  const std::string json =
-      ReadAll(std::filesystem::path(FBME_TESTDATA_DIR) / "license/vectors.json");
+  const std::string json = ReadAll(std::filesystem::path(FBME_TESTDATA_DIR) /
+                                   "license/vectors.json");
   // Extract tokens from vectors.json.
   auto find_token = [&](std::string_view target_name) -> std::string {
     const std::string needle = "\"name\": \"" + std::string(target_name) + "\"";
@@ -216,9 +215,10 @@ TEST(LicenseContextTest, EnforcesOnExtractAndSupportsTextAndPath) {
         std::string_view(json.data() + pos, end - pos + 1), "token");
   };
 
-  // The library trusts only real keys: the usable license is a real one (FBME_LICENSE, set by
-  // tests/CMakeLists.txt), and the expired one is a real license that expired in January 2026.
-  // A vector token, signed with fbmcp-l's test key, is an unknown key here.
+  // The library trusts only real keys: the usable license is a real one
+  // (FBME_LICENSE, set by tests/CMakeLists.txt), and the expired one is a real
+  // license that expired in January 2026. A vector token, signed with fbmcp-l's
+  // test key, is an unknown key here.
   const char* env_tok = std::getenv("FBME_LICENSE");
   const std::string valid_tok = env_tok != nullptr ? env_tok : "";
   const std::string expired_tok =
@@ -256,7 +256,8 @@ TEST(LicenseContextTest, EnforcesOnExtractAndSupportsTextAndPath) {
     EXPECT_EQ(m.status().code(), StatusCode::kLicenseExpired);
   }
 
-  // Test-signed token -> kUnknownKey (kLicenseInvalid): no build trusts the test key.
+  // Test-signed token -> kUnknownKey (kLicenseInvalid): no build trusts the
+  // test key.
   {
     ContextOptions opts;
     opts.license_text = wrong_prod_tok;

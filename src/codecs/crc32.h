@@ -16,10 +16,13 @@
 
 #include "libdeflate.h"
 
+#include "src/codecs/libdeflate_once.h"
+
 namespace fbme::internal {
 
 // Continues `crc` (0 to start) over `data`.
 inline uint32_t Crc32(uint32_t crc, std::span<const uint8_t> data) {
+  PrepareLibdeflate();
   return libdeflate_crc32(crc, data.data(), data.size());
 }
 

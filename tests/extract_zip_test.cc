@@ -406,8 +406,8 @@ TEST(ExtractZipTest, MemoryBudgetIsAShareOfRamWithACap) {
             std::min(ram / 100 * 50, uint64_t{16} << 30));
   Context capped({.memory_budget_percent = 100, .max_memory_budget = 1 << 20});
   EXPECT_EQ(capped.effective().memory_budget, uint64_t{1} << 20);
-  Context clamped({.memory_budget_percent = 500,
-                   .max_memory_budget = uint64_t{1} << 50});
+  Context clamped(
+      {.memory_budget_percent = 500, .max_memory_budget = uint64_t{1} << 50});
   EXPECT_EQ(clamped.effective().memory_budget, ram / 100 * 100);
   Context explicit_budget({.memory_budget = uint64_t{1} << 30});
   EXPECT_EQ(explicit_budget.effective().memory_budget, uint64_t{1} << 30);

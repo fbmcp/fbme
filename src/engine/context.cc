@@ -55,8 +55,8 @@ Context::Effective Resolve(const ContextOptions& options) {
 
 Context::Impl::Impl(const ContextOptions& options)
     : effective(Resolve(options)),
-      license(
-          license::ResolveAndVerify(options.license_text, options.license_path)),
+      license(license::ResolveAndVerify(options.license_text,
+                                        options.license_path)),
       pool(effective.threads, effective.busy_cores),
       open_archives(effective.max_open_archives),
       active_archives(effective.max_active_archives),

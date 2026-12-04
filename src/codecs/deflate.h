@@ -13,6 +13,7 @@
 #include "libdeflate.h"
 
 #include "fbme/status.h"
+#include "src/codecs/libdeflate_once.h"
 
 namespace fbme::internal {
 
@@ -21,6 +22,7 @@ namespace fbme::internal {
 inline Status InflateWithLibdeflate(libdeflate_decompressor* decompressor,
                                     std::span<const uint8_t> in,
                                     std::span<uint8_t> out) {
+  PrepareLibdeflate();
   switch (libdeflate_deflate_decompress(decompressor, in.data(), in.size(),
                                         out.data(), out.size(), nullptr)) {
     case LIBDEFLATE_SUCCESS:

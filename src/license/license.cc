@@ -17,11 +17,11 @@
 
 #include "src/license/ed25519_verify.h"
 
-
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__APPLE__)
 #include <dlfcn.h>
+
 #include <mach-o/dyld.h>
 #else
 #include <dlfcn.h>
@@ -61,10 +61,9 @@ bool Base64UrlDecode(std::string_view in, std::vector<uint8_t>& out) {
     const int d2 = DecodeB64UrlChar(static_cast<unsigned char>(in[i + 2]));
     const int d3 = DecodeB64UrlChar(static_cast<unsigned char>(in[i + 3]));
     if (d0 < 0 || d1 < 0 || d2 < 0 || d3 < 0) return false;
-    const uint32_t v = (static_cast<uint32_t>(d0) << 18) |
-                       (static_cast<uint32_t>(d1) << 12) |
-                       (static_cast<uint32_t>(d2) << 6) |
-                       static_cast<uint32_t>(d3);
+    const uint32_t v =
+        (static_cast<uint32_t>(d0) << 18) | (static_cast<uint32_t>(d1) << 12) |
+        (static_cast<uint32_t>(d2) << 6) | static_cast<uint32_t>(d3);
     out.push_back(static_cast<uint8_t>((v >> 16) & 0xff));
     out.push_back(static_cast<uint8_t>((v >> 8) & 0xff));
     out.push_back(static_cast<uint8_t>(v & 0xff));
@@ -450,9 +449,8 @@ VerifiedLicense MakeResult(LicenseState state, const ParsedPayload* p = nullptr,
 
 std::optional<std::string> ReadFileText(std::string_view utf8_path) {
   if (utf8_path.empty()) return std::nullopt;
-  std::filesystem::path p(
-      std::u8string(reinterpret_cast<const char8_t*>(utf8_path.data()),
-                    utf8_path.size()));
+  std::filesystem::path p(std::u8string(
+      reinterpret_cast<const char8_t*>(utf8_path.data()), utf8_path.size()));
   std::error_code ec;
   if (!std::filesystem::is_regular_file(p, ec)) return std::nullopt;
   std::ifstream f(p, std::ios::binary);
@@ -473,17 +471,18 @@ std::vector<std::filesystem::path> DefaultCandidatePaths() {
 
 #if defined(_WIN32)
   HMODULE mod = nullptr;
-  if (GetModuleHandleExW(
-          GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-          reinterpret_cast<LPCWSTR>(&DefaultCandidatePaths), &mod)) {
+  if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(&DefaultCandidatePaths),
+                         &mod)) {
     wchar_t buf[MAX_PATH];
     DWORD len = GetModuleFileNameW(mod, buf, MAX_PATH);
     if (len > 0 && len < MAX_PATH) {
       paths.push_back(std::filesystem::path(buf).parent_path() / "fbme.lic");
     }
   }
-  if (const char* pd = std::getenv("ProgramData"); pd != nullptr && *pd != '\0') {
+  if (const char* pd = std::getenv("ProgramData");
+      pd != nullptr && *pd != '\0') {
     paths.push_back(std::filesystem::path(pd) / "fbm" / "fbme.lic");
   }
 #else
@@ -549,7 +548,8 @@ VerifiedLicense VerifyToken(std::string_view token,
   }
 
   const std::string_view prefix = trimmed.substr(0, dot1);
-  const std::string_view payload_b64 = trimmed.substr(dot1 + 1, dot2 - dot1 - 1);
+  const std::string_view payload_b64 =
+      trimmed.substr(dot1 + 1, dot2 - dot1 - 1);
   const std::string_view sig_b64 = trimmed.substr(dot2 + 1);
   if (prefix != "FBM1") return MakeResult(LicenseState::kInvalidFormat);
 

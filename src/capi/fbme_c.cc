@@ -215,10 +215,9 @@ int fbme_verify_license(const char* token, fbme_license_info* out) {
   if (out == nullptr) return FBME_INVALID_ARGUMENT;
   fbme_license_info c = {};
   c.size = out->size;
-  ToCLicenseInfo(
-      fbme::VerifyLicense(token != nullptr ? std::string_view(token)
-                                           : std::string_view()),
-      c);
+  ToCLicenseInfo(fbme::VerifyLicense(token != nullptr ? std::string_view(token)
+                                                      : std::string_view()),
+                 c);
   std::memcpy(out, &c, UsableSize(out));
   return FBME_OK;
 }

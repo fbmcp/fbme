@@ -58,9 +58,16 @@ if(NOT FBME_TEST_LICENSE)
 endif()
 
 include(GoogleTest)
+# The test that measures CPU use runs alone: tests running next to it (ctest -j)
+# take the CPU it measures.
 gtest_discover_tests(fbme_tests
   DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "-*CapsMeasuredCpu"
   PROPERTIES ENVIRONMENT "FBME_LICENSE=${FBME_TEST_LICENSE}")
+gtest_discover_tests(fbme_tests
+  DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "*CapsMeasuredCpu"
+  PROPERTIES ENVIRONMENT "FBME_LICENSE=${FBME_TEST_LICENSE}" RUN_SERIAL TRUE)
 
 # Writes the CABs of testdata/cab/ (run by hand when the writer changes).
 add_executable(fbme_make_cab_fixtures tools/make_cab_fixtures.cc)

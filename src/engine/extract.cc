@@ -69,8 +69,8 @@ void RunDecodeWindows(RequestState& state,
         std::vector<std::optional<Source>> sources(1);
         internal::ProcessArchive(inputs[i], state, state.matcher, false,
                                  results[i], &sources[0]);
-        internal::RunJobs(state, std::span<ArchiveResult>(results.data() + i, 1),
-                          sources);
+        internal::RunJobs(
+            state, std::span<ArchiveResult>(results.data() + i, 1), sources);
       }
     };
     ctx.pool.ParallelFor(std::min(window, inputs.size()), slot);

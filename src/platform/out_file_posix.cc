@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <ctime>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -216,7 +217,15 @@ int64_t LocalAsUtcToUtc(int64_t local_seconds) {
   std::tm tm;
   if (gmtime_r(&t, &tm) == nullptr) return local_seconds;
   tm.tm_isdst = -1;  // Let mktime decide whether summer time applies.
-  const time_t utc = mktime(&tm);
+  // mktime reads the time zone and may set it up again on any call. glibc
+  // guards that with a lock that ThreadSanitizer cannot see, so callers take
+  // turns here. It runs once per file written, after the data.
+  static std::mutex mktime_mutex;
+  time_t utc;
+  {
+    std::lock_guard<std::mutex> lock(mktime_mutex);
+    utc = mktime(&tm);
+  }
   return utc == static_cast<time_t>(-1) ? local_seconds
                                         : static_cast<int64_t>(utc);
 }
