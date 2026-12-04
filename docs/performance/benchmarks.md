@@ -10,7 +10,7 @@ cmake --preset release && cmake --build --preset release
 ./build/release/bench/fbme_bench zip      # only names containing "zip"
 ```
 
-`Extract` needs a usable license (see [../features/licensing.md](../features/licensing.md)). The `release` preset includes the test key, so set `FBME_LICENSE` to the `valid_perpetual` token from `testdata/license/vectors.json` before running the request-level groups.
+`Extract` needs a usable license (see [../features/licensing.md](../features/licensing.md)). Set `FBME_LICENSE` to a real fbme license (for example `../fbmcp-l/fbme/issued/fbmcp-ci.lic`) before running the request-level groups.
 
 Output lines look like `name   time ms   GB/s   M items/s`. GB/s is bytes of output (or input, for readers) per second.
 

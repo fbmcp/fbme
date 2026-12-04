@@ -13,9 +13,6 @@ option(FBME_BUILD_BENCH "Build the benchmark harness" ${PROJECT_IS_TOP_LEVEL})
 option(FBME_BUILD_SHARED "Also build the shared library" ON)
 option(FBME_LTO "Enable link-time optimisation in release builds" ON)
 option(FBME_BUILD_FUZZERS "Build the libFuzzer targets (clang only)" OFF)
-option(FBME_ENABLE_TEST_LICENSE_KEY
-  "Include test-only license public key (tests only; never enable in release)"
-  ${FBME_BUILD_TESTS})
 string(TIMESTAMP FBME_BUILD_EPOCH_DEFAULT "%s" UTC)
 set(FBME_BUILD_EPOCH "${FBME_BUILD_EPOCH_DEFAULT}" CACHE STRING
   "UTC build epoch seconds for license clock-skew floor")
@@ -99,8 +96,7 @@ target_include_directories(fbme_objects PRIVATE
   ${PROJECT_SOURCE_DIR}/third_party/libdeflate)
 target_compile_definitions(fbme_objects PRIVATE
   FBME_BUILDING_LIBRARY
-  FBME_BUILD_EPOCH=${FBME_BUILD_EPOCH}
-  $<$<BOOL:${FBME_ENABLE_TEST_LICENSE_KEY}>:FBME_ENABLE_TEST_LICENSE_KEY>)
+  FBME_BUILD_EPOCH=${FBME_BUILD_EPOCH})
 fbme_set_library_flags(fbme_objects)
 
 find_package(Threads REQUIRED)

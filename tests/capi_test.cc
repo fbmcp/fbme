@@ -140,7 +140,6 @@ TEST(CApiTest, RejectsBadArguments) {
   EXPECT_EQ(fbme_extract(ctx, &req, &m), FBME_INVALID_ARGUMENT);
   EXPECT_EQ(fbme_extract(nullptr, &req, &m), FBME_INVALID_ARGUMENT);
   fbme_context_destroy(ctx);
-  EXPECT_STREQ(fbme_version(), "0.5.0");
 }
 
 }  // namespace

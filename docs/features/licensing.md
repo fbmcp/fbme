@@ -12,7 +12,7 @@ A token is one line of ASCII:
 FBM1.<base64url(payload JSON)>.<base64url(Ed25519 signature)>
 ```
 
-The payload, decoded:
+A payload, decoded (a golden vector, signed with fbmcp-l's test key):
 
 ```json
 {"v":1,"kid":"test-01","jti":"lic_valid_perpetual","product":"fbme",
@@ -64,7 +64,7 @@ In C: `fbme_context_license_info(ctx, &info)` and `fbme_verify_license(token, &i
 
 ## Keys and builds
 
-- Production public keys are generated into `src/license/pubkeys.generated.h` by fbmcp-l (`export-pubkeys`). In the current tree that list is empty.
-- `FBME_ENABLE_TEST_LICENSE_KEY` adds the test key from `src/license/test_pubkeys.generated.h`. It defaults to the value of `FBME_BUILD_TESTS`.
+- Public keys are generated into `src/license/pubkeys.generated.h` by fbmcp-l (`export-pubkeys`). Every build, test builds included, trusts only these real keys. No build trusts fbmcp-l's test keys.
 - `FBME_BUILD_EPOCH` (CMake cache, default: the configure time) is the clock-skew floor.
-- The tests take the `valid_perpetual` token from `testdata/license/vectors.json` and pass it to every test as `FBME_LICENSE` (`tests/CMakeLists.txt`). `tests/license_test.cc` checks all golden vectors and the RFC 8032 Ed25519 vectors.
+- The tests need a real license. `tests/CMakeLists.txt` takes `FBME_LICENSE` at configure time (CI: the `FBME_LICENSE` GitHub secret), else `../fbmcp-l/fbme/issued/fbmcp-ci.lic`, and passes it to every test as `FBME_LICENSE`.
+- `tests/license_test.cc` checks all golden vectors and the RFC 8032 Ed25519 vectors. It reads the test key from `testdata/license/vectors.json` (`testPublicKeyHex`) and gives it to the verifier itself. `testdata/license/expired.lic` is a real license that expired in January 2026.

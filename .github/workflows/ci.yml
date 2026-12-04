@@ -1,24 +1,35 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
-# Style, the test suite in release and under both sanitizers on macOS, the
-# Windows builds, and a short fuzz run that keeps its corpus between runs.
+# Style, the test suite in release and under both sanitizers, the Windows
+# builds, a short fuzz run that keeps its corpus between runs, and the release
+# packages (uploaded as dist-<platform> artifacts).
 #
-# It runs only as the first stage of release.yml, when a vX.Y.Z tag is
-# pushed. Nothing else starts it.
+# It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed.
+# Nothing else starts it.
 name: ci
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: The release version (X.Y.Z), used in the package names.
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+env:
+  # Real licenses for the tests that need a usable one (fbmcp-l issues them; see
+  # docs/features/licensing.md). No build trusts fbmcp-l's test keys.
+  FBME_LICENSE: ${{ secrets.FBME_LICENSE }}
 
 jobs:
   style:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install LLVM (clang-format, clang-tidy)
         run: brew install llvm
       - run: cmake --preset release
@@ -32,7 +43,7 @@ jobs:
       matrix:
         preset: [release, asan, tsan]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install cabextract (independent CAB check)
         run: brew install cabextract
       - run: cmake --preset ${{ matrix.preset }}
@@ -54,7 +65,7 @@ jobs:
           - os: ubuntu-24.04-arm
             preset: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install cabextract (independent CAB check)
         run: sudo apt-get update && sudo apt-get install -y cabextract
       - run: cmake --preset ${{ matrix.preset }}
@@ -75,7 +86,7 @@ jobs:
           New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
             -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
           git config --system core.longpaths true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cmake --preset ${{ matrix.preset }}
       - run: cmake --build --preset ${{ matrix.preset }} --parallel
       - run: ctest --preset ${{ matrix.preset }} -j 4
@@ -89,7 +100,7 @@ jobs:
     env:
       SECONDS_PER_TARGET: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install LLVM (libFuzzer runtime)
         run: brew install llvm
       - run: cmake --preset fuzz
@@ -118,7 +129,68 @@ jobs:
           key: fuzz-${{ matrix.target }}-${{ github.run_id }}
       - name: Upload crashes
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fuzz-crash-${{ matrix.target }}
           path: artifacts/
+
+  # The release build, packaged as fbme-X.Y.Z-<platform>.tar.gz (.zip on Windows).
+  package:
+    needs: [style, macos, linux, windows, fuzz]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            preset: release
+            platform: macos-arm64
+          - os: ubuntu-24.04
+            preset: release
+            platform: linux-x64
+          - os: ubuntu-24.04-arm
+            preset: release
+            platform: linux-arm64
+          - os: windows-2022
+            preset: windows-msvc
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # Some tests write paths longer than MAX_PATH.
+      - name: Enable long paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+          git config --system core.longpaths true
+      - uses: actions/checkout@v5
+
+      # LTO is off so the static library holds plain object code. With LTO
+      # it would hold compiler-specific bitcode that only the exact same
+      # compiler version could link.
+      # Without the tests: the jobs above tested this code.
+      - run: >-
+          cmake --preset ${{ matrix.preset }} -DFBME_LTO=OFF
+          -DFBME_BUILD_TESTS=OFF -DFBME_BUILD_BENCH=OFF
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+
+      - name: Package
+        run: |
+          name="fbme-${VERSION}-${{ matrix.platform }}"
+          cmake --install "build/${{ matrix.preset }}" --config Release --prefix "$name"
+          mkdir -p dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "dist/$name.zip" "$name" > /dev/null
+          else
+            tar -czf "dist/$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error

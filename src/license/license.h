@@ -23,8 +23,7 @@ struct VerifiedLicense {
   Status initial_status;
 };
 
-// Returns compiled-in production keys (plus test keys only when
-// FBME_ENABLE_TEST_LICENSE_KEY is defined).
+// Returns the compiled-in production keys. No build trusts fbmcp-l's test keys.
 std::vector<PublicKeyEntry> DefaultPublicKeys();
 
 // Returns the compiled-in revoked license IDs.

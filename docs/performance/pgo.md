@@ -37,4 +37,4 @@ The training workload is synthetic and covers every decoder and output mode. Cod
 
 PGO helps the branchy directory and matcher code a little. The decoders do not change, because their hot loops already carry hand-placed branch hints and inlining.
 
-Note: `Extract` now needs a license (see [../features/licensing.md](../features/licensing.md)). The `pgo-gen` preset builds without tests, so without the test key; the request-level benchmarks in the training run need a valid `FBME_LICENSE` in the environment, or they train only the failure path.
+Note: `Extract` now needs a license (see [../features/licensing.md](../features/licensing.md)). The request-level benchmarks in the training run need a valid `FBME_LICENSE` in the environment, or they train only the failure path.
