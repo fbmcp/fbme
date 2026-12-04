@@ -78,8 +78,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
               &io, work, 4096)
           .ok();
   if (ok) {
+    // memcmp with an empty vector's null data() is undefined (glibc).
     if (!stream_ok || io.out.size() != out_size ||
-        std::memcmp(io.out.data(), ours.data(), out_size) != 0) {
+        (out_size != 0 &&
+         std::memcmp(io.out.data(), ours.data(), out_size) != 0)) {
       std::abort();
     }
   } else if (stream_ok && io.out.size() == out_size) {

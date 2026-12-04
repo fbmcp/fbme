@@ -30,7 +30,7 @@ The ZIP and CAB fuzzers call `Extract`, so they need a real `FBME_LICENSE` in th
 
 ## CI and releases (`.github/workflows/`)
 
-Only a pushed `vX.Y.Z` tag starts CI; branches and pull requests run nothing. The tag must match the version in `CMakeLists.txt`. CI runs format and lint checks, the tests in `release`, `asan` and `tsan` on macOS, both Windows presets, and one minute of each fuzz target. Then it builds, tests and packages fbme for `macos-arm64`, `linux-x64`, `linux-arm64` and `windows-x64` (`fbme-X.Y.Z-<platform>.tar.gz`, `.zip` on Windows) and publishes them in a GitHub release with `fbme-X.Y.Z-SHA256SUMS.txt`. Every fbmcp repository releases the same way (`fbmcp-docker/RELEASING.md`).
+Only a pushed `vX.Y.Z` tag starts CI; branches and pull requests run nothing. The tag must match the version in `CMakeLists.txt`. CI runs format and lint checks, the tests in `release`, `asan` and `tsan` on macOS, both Windows presets, and one minute of each fuzz target. Then it builds, tests and packages fbme for `macos-arm64`, `linux-x64`, `linux-arm64` and `windows-x64` (`fbme-X.Y.Z-<platform>.tar.gz`, `.zip` on Windows) and publishes them in a GitHub release with `fbme-X.Y.Z-SHA256SUMS.txt`. Every fbmcp repository releases the same way (the `fbmcp-release` skill in fbmcp-skills).
 
 ## Code style
 
