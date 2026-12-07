@@ -98,6 +98,10 @@ target_compile_definitions(fbme_objects PRIVATE
   FBME_BUILDING_LIBRARY
   FBME_BUILD_EPOCH=${FBME_BUILD_EPOCH})
 fbme_set_library_flags(fbme_objects)
+set_source_files_properties(
+  src/license/license.cc
+  src/license/ed25519_verify.cc
+  PROPERTIES COMPILE_OPTIONS "${FBME_OBFUSCATE_FLAGS}")
 
 find_package(Threads REQUIRED)
 

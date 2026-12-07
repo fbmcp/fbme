@@ -295,6 +295,7 @@ struct fbme_file_record {
 
 FBME_API const char* fbme_version(void);
 FBME_API const char* fbme_status_name(int status);
+FBME_API int fbme_attest(const uint8_t nonce[32], uint8_t out_mac[64]);
 
 /* `options` may be NULL for defaults. */
 FBME_API int fbme_context_create(const fbme_context_options* options,

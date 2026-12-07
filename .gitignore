@@ -10,3 +10,4 @@ compile_commands.json
 # .NET build output (bindings/csharp)
 bin/
 obj/
+.fbmcp-local/

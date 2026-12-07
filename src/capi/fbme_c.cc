@@ -8,6 +8,8 @@
 #include <cstring>
 #include <new>
 #include <string>
+
+#include "src/license/license.h"
 #include <vector>
 
 #include "fbme/fbme.h"
@@ -167,6 +169,12 @@ extern "C" {
 const char* fbme_version(void) {
   static const std::string kVersion(fbme::Version());
   return kVersion.c_str();
+}
+
+int fbme_attest(const uint8_t nonce[32], uint8_t out_mac[64]) {
+  return fbme::license::Attest(fbme::Version(), nonce, out_mac)
+             ? FBME_OK
+             : FBME_INVALID_ARGUMENT;
 }
 
 const char* fbme_status_name(int status) {

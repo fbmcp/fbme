@@ -184,9 +184,15 @@ jobs:
       - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
 
       - name: Package
+        env:
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
+          REQUIRE_INTEGRITY_KEY: 'true'
         run: |
           name="fbme-${VERSION}-${{ matrix.platform }}"
           cmake --install "build/${{ matrix.preset }}" --config Release --prefix "$name"
+          node scripts/sign-manifest.mjs --dir "$name" --product fbme --version "${VERSION}"
+          node scripts/verify-manifest.mjs --dir "$name" --product fbme
           mkdir -p dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a -tzip "dist/$name.zip" "$name" > /dev/null

@@ -51,6 +51,11 @@ VerifiedLicense ResolveAndVerify(std::string_view explicit_text,
 // O(1) runtime check called by fbme::Extract().
 Status CheckCachedLicense(const VerifiedLicense& cached);
 
+// Computes an integrity attestation digest binding runtime crypto self-tests,
+// unmasked key material, library version, and caller nonce.
+bool Attest(std::string_view version, const uint8_t nonce[32],
+            uint8_t out_mac[64]);
+
 }  // namespace fbme::license
 
 #endif  // FBME_SRC_LICENSE_LICENSE_H_
