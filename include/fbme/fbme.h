@@ -44,7 +44,7 @@
 
 namespace fbme {
 
-inline constexpr int kVersionMajor = 2;
+inline constexpr int kVersionMajor = 3;
 inline constexpr int kVersionMinor = 0;
 inline constexpr int kVersionPatch = 0;
 
