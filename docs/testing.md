@@ -8,7 +8,7 @@
 cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
 
-GoogleTest is downloaded at configure time. `tests/CMakeLists.txt` passes a real license to every test as `FBME_LICENSE`: `FBME_LICENSE` at configure time, else `../fbmcp-l/fbme/issued/fbmcp-ci.lic` (docs/features/licensing.md).
+GoogleTest is downloaded at configure time. Set `FBME_LICENSE` to a real license before configuring: `tests/CMakeLists.txt` passes it to every test (docs/features/licensing.md).
 
 - **Unit tests** cover each building block (`tests/*_test.cc`).
 - **Test writers** make inputs no tool on macOS can: `tests/zip_builder.h` (ZIP edge cases), `tests/deflate_writer.h` (Deflate64 streams), `tests/cab_builder.h` (CABs) and `tests/lzx_writer.h` (an LZX encoder).

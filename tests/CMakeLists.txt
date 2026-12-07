@@ -45,14 +45,8 @@ target_link_libraries(fbme_tests PRIVATE fbme fbme_libdeflate_compress
 target_compile_definitions(fbme_tests PRIVATE
   FBME_TESTDATA_DIR="${PROJECT_SOURCE_DIR}/testdata")
 
-# A real license for the tests that need a usable one: FBME_LICENSE at configure time (CI: a GitHub
-# secret), else fbmcp-l's issued CI license next to this checkout. No build trusts fbmcp-l's test keys.
+# A real license for the tests that need a usable one: FBME_LICENSE at configure time (CI: a GitHub secret).
 set(FBME_TEST_LICENSE "$ENV{FBME_LICENSE}")
-set(FBME_CI_LICENSE_FILE "${PROJECT_SOURCE_DIR}/../fbmcp-l/fbme/issued/fbmcp-ci.lic")
-if(NOT FBME_TEST_LICENSE AND EXISTS "${FBME_CI_LICENSE_FILE}")
-  file(READ "${FBME_CI_LICENSE_FILE}" FBME_TEST_LICENSE)
-  string(STRIP "${FBME_TEST_LICENSE}" FBME_TEST_LICENSE)
-endif()
 if(NOT FBME_TEST_LICENSE)
   message(WARNING "No real fbme license: set FBME_LICENSE before configuring. Tests that need a usable license will fail.")
 endif()
