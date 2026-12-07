@@ -4,8 +4,6 @@
 
 fbme is a fast bare metal extractor. It is a C++20 library with a C API that pulls only the files you ask for out of ZIP and CAB archives, including CABs inside ZIPs and ZIPs inside CABs. It reads only the archive directories, keeps only matching files, and either reports where their bytes are, hands the bytes to a callback, or writes them to a folder.
 
-In fbmcp, fbme is the extraction stage that the fbmcp-w agent calls before fbmp parses the files ([docs/system.md](docs/system.md)).
-
 ```cpp
 fbme::Context ctx;
 fbme::Request req{
@@ -34,7 +32,6 @@ Link with `fbme::fbme` (static) or `fbme::fbme_shared`, and include `fbme/fbme.h
 
 ## Documentation
 
-- [docs/system.md](docs/system.md): the fbmcp system and where fbme fits
 - [docs/architecture.md](docs/architecture.md): layers and modules
 - [docs/data-flow.md](docs/data-flow.md): one request, end to end
 - [docs/testing.md](docs/testing.md): tests, fuzzing, CI

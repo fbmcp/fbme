@@ -2,23 +2,64 @@
 
 # Architecture
 
-fbme is one library, built as a static and a shared target from the same object files (`CMakeLists.txt`). Its code is split into layers. Each layer only uses the layers below it.
+fbme is one library, built as a static and a shared target from the same object files (`CMakeLists.txt`), with a C++ API, a C API and a C# binding. Its code is split into layers.
 
-```
-  include/fbme/        public API: fbme.h (C++), fbme_c.h (C), status.h
-        │
-  src/capi/            C API over the C++ API
-        │
-  src/engine/          the request pipeline
-        │
-  src/formats/  src/codecs/  src/license/
-        │
-  src/platform/        OS layer
-        │
-  src/core/            building blocks with no OS code
+For the parts of a request see [data-flow.md](data-flow.md).
+
+## Context
+
+fbme runs inside its caller's process. It has no network code and no state outside a `Context`.
+
+```mermaid
+flowchart LR
+  app["Caller<br/>(C++, C, or .NET through bindings/csharp)"]
+  subgraph proc["Caller's process"]
+    api["fbme API<br/>fbme.h (C++), fbme_c.h (C)"]
+    lib["libfbme<br/>static or shared"]
+  end
+  lic[("fbme.lic<br/>or token string")]
+  in[("ZIP and CAB archives<br/>file paths or memory")]
+  cb["Callback<br/>(decoded bytes, in pieces)"]
+  out[("Output folder")]
+  man["Manifest<br/>records, statuses,<br/>byte locations; JSON / CSV"]
+
+  app --> api --> lib
+  lic --> lib
+  in --> lib
+  lib -- "Output::Locations()" --> man
+  lib -- "Output::Callback()" --> cb
+  lib -- "Output::ToFolder()" --> out
+  lib --> man
 ```
 
 ## Layers
+
+Each layer only uses the layers below it.
+
+```mermaid
+flowchart TB
+  pub["include/fbme/<br/>public API: fbme.h (C++), fbme_c.h (C), status.h"]
+  capi["src/capi/<br/>C API over the C++ API"]
+  engine["src/engine/<br/>the request pipeline"]
+  formats["src/formats/<br/>ZIP, CAB structures"]
+  codecs["src/codecs/<br/>Deflate, Deflate64, LZX, CRC-32"]
+  license["src/license/<br/>FBM1, Ed25519"]
+  platform["src/platform/<br/>files, mmap, threads, CPU governor"]
+  core["src/core/<br/>arena, bit readers, text helpers"]
+  ld["third_party/libdeflate"]
+  cs["bindings/csharp/Fbme<br/>.NET wrapper over fbme_c.h"]
+
+  cs --> pub
+  pub --> capi --> engine
+  engine --> formats & codecs & license
+  codecs --> ld
+  formats --> platform
+  codecs --> platform
+  license --> core
+  engine --> platform --> core
+```
+
+### What each layer holds
 
 | Path | Responsibility |
 |---|---|
@@ -30,6 +71,7 @@ fbme is one library, built as a static and a shared target from the same object 
 | `src/license/` | `FBM1` token checking with Ed25519 (`license.h`, `ed25519_verify.h`). See [features/licensing.md](features/licensing.md). |
 | `src/engine/` | Everything that runs a request. See below. |
 | `src/capi/` | `fbme_c.cc` turns C structs into C++ requests and back. |
+| `bindings/csharp/Fbme/` | The .NET binding: P/Invoke over `fbme_c.h`, with the C structs mirrored field by field. |
 | `third_party/libdeflate/` | Vendored libdeflate (MIT). The library ships only its decompressor and CRC-32 (`fbme_libdeflate`); its compressor is linked only into tests and benchmarks. |
 
 ## The engine
@@ -64,7 +106,41 @@ The engine knows formats only through `ArchiveFormat` (`src/engine/archive_forma
 4. In the decoding modes, `RunJobs` asks each format for a `JobSet` and runs its units on the pool. Each unit decodes and pushes bytes through a `FileSink`.
 5. `ManifestBuilder::Build` takes over the per-archive arenas and returns the Manifest.
 
-[data-flow.md](data-flow.md) follows one request through these steps. [system.md](system.md) shows where fbme sits in fbmcp.
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App as Caller
+  participant Ctx as Context
+  participant X as Extract()
+  participant PA as ProcessArchive
+  participant F as ArchiveFormat (ZIP / CAB)
+  participant RJ as RunJobs (thread pool)
+  participant S as FileSink
+  participant MB as ManifestBuilder
+
+  App->>Ctx: create (caps, license, threads)
+  Ctx->>Ctx: verify license, start pool
+  App->>X: Extract(context, request)
+  X->>X: check license and request, build matcher, RequestState
+  loop each input
+    X->>PA: open Source, detect format
+    PA->>F: ReadDirectory
+    F-->>PA: records + decode plan
+  end
+  alt Locations
+    X->>MB: records with byte ranges
+  else Callback or Folder
+    X->>RJ: JobSet per archive, largest first
+    RJ->>F: decode unit (inflate, LZX, nested)
+    F->>S: bytes in order
+    S->>S: re-cut pieces, check CRC
+    S-->>App: callback, or file written
+  end
+  X->>MB: Build
+  MB-->>App: Manifest
+```
+
+[data-flow.md](data-flow.md) follows one request through these steps.
 
 ## Errors
 
