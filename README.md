@@ -20,7 +20,7 @@ A license token is required to run requests ([docs/features/licensing.md](docs/f
 
 ## Build and test
 
-Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). Platforms: macOS ARM64; the Windows x64 code is written but not yet compiled or run.
+Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). Platforms: macOS ARM64, Linux x64 and ARM64, and Windows x64 (MSVC and clang-cl), each built and tested in CI.
 
 ```sh
 cmake --preset release
@@ -29,6 +29,8 @@ ctest --preset release
 ```
 
 Link with `fbme::fbme` (static) or `fbme::fbme_shared`, and include `fbme/fbme.h` or `fbme/fbme_c.h`.
+
+Every build has exploit mitigations on (`FBME_HARDEN`, `cmake/FbmeHardening.cmake`): stack protector, `_FORTIFY_SOURCE`, stack clash probes, full RELRO on Linux and Control Flow Guard on Windows. Sanitizer and fuzzer builds leave them off.
 
 ## Documentation
 

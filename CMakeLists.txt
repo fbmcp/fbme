@@ -29,6 +29,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 include(cmake/FbmeFlags.cmake)
+include(cmake/FbmeHardening.cmake)
 include(cmake/Pgo.cmake)
 include(cmake/Libdeflate.cmake)
 
