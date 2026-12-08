@@ -11,7 +11,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Fbme</RootNamespace>
     <AssemblyName>Fbme</AssemblyName>
-    <Version>3.0.0</Version>
+    <Version>4.0.0</Version>
     <Description>C# binding for fbme: P/Invoke declarations and safe wrappers over its C API. The native library is not included.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
