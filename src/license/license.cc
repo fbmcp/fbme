@@ -51,8 +51,8 @@ struct ObfStr {
       k ^= (k << 13);
       k ^= (k >> 7);
       k ^= (k << 17);
-      const uint8_t mask = static_cast<uint8_t>(
-          (k >> ((idx & 7U) * 8U)) ^ (idx * 0x5dU) ^ 0xa7U);
+      const uint8_t mask = static_cast<uint8_t>((k >> ((idx & 7U) * 8U)) ^
+                                                (idx * 0x5dU) ^ 0xa7U);
       enc[idx] = static_cast<uint8_t>(static_cast<uint8_t>(s[idx]) ^ mask);
     }
   }
@@ -74,11 +74,10 @@ struct ObfStr {
   }
 };
 
-#define FBME_OBF(salt, lit)                                                 \
-  ([]() -> std::string {                                                    \
-    static constexpr ObfStr<sizeof(lit), (kObfSeed ^ uint64_t{salt})> v(    \
-        lit);                                                               \
-    return v.Decode();                                                      \
+#define FBME_OBF(salt, lit)                                                   \
+  ([]() -> std::string {                                                      \
+    static constexpr ObfStr<sizeof(lit), (kObfSeed ^ uint64_t{salt})> v(lit); \
+    return v.Decode();                                                        \
   }())
 
 template <size_t N, uint64_t Salt>

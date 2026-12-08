@@ -8,11 +8,10 @@
 #include <cstring>
 #include <new>
 #include <string>
-
-#include "src/license/license.h"
 #include <vector>
 
 #include "fbme/fbme.h"
+#include "src/license/license.h"
 
 struct fbme_context {
   explicit fbme_context(const fbme::ContextOptions& options) : ctx(options) {}
