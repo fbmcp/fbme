@@ -1,54 +1,45 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+# Archive Formats
 
-# Archive formats: ZIP and CAB
+`fbme` parses ZIP and Microsoft CAB archives by reading only their metadata structures before decompressing any matched file. Format identification relies on magic bytes rather than file extensions.
 
-fbme reads ZIP and CAB archives. A request says which kind it wants with `Request::kind`.
+## Format Detection
 
-| Kind | Inputs | Files matched |
-|---|---|---|
-| `kZip` | ZIP files | directly inside each ZIP |
-| `kCab` | CAB files | directly inside each CAB |
-| `kZipWithCab`, `kCabWithZip`, `kCabWithCab` | ZIP or CAB files | inside the archives found in each input (see [nested-archives.md](nested-archives.md)) |
+Detection is implemented in `src/formats/detect.cc` and `src/engine/format_registry.cc`:
 
-## Detection
+- **Head probe (`ProbeHead`)**: reads up to `kMaxProbeBytes` (4,096 bytes) from offset 0.
+  - **CAB**: 4-byte signature `0x4643534D` (`"MSCF"`) followed by 4 zero reserved bytes at offset 4.
+  - **ZIP**: 4-byte signature `0x04034B50` (`PK\x03\x04`, local file header), `0x06054B50` (`PK\x05\x06`, empty archive EOCD), `0x08074B50` (`PK\x07\x08`, spanning marker), or `0x30304B50` (`PK00`).
+- **Deep probe (`ProbeDeep`)**: invoked only if no format matches `ProbeHead`. ZIP scans the tail of the input (up to `kZipMaxTail = 22 + 65535 + 20` bytes) for an End of Central Directory (EOCD) record, allowing self-extracting executables and archives with prepended stubs to be recognized.
+- If an input's detected format does not match the request's expected outer format, `fbme` emits a `RecordType::kArchive` record with `StatusCode::kSkippedKindMismatch`.
 
-fbme detects an input's format from its first 8 bytes, never from its file name (`src/formats/detect.cc`).
-- **ZIP:** `PK\3\4`, `PK\5\6`, or a spanning marker (`PK\7\8`, `PK00`).
-- **CAB:** `MSCF` followed by a reserved field of zero.
-- **ZIP with data in front** (a self-extracting `.exe`): if no magic matches, a valid ZIP end record at the end of the file still makes it a ZIP (`ProbeDeep` in `src/engine/zip_format.cc`).
+## ZIP and ZIP64 Parsing
 
-An input of the wrong kind gets one archive record with `kSkippedKindMismatch`. An unknown input gets `kBadSignature`.
+Implemented in `src/formats/zip.h`, `src/formats/zip.cc`, and `src/engine/zip_archive.cc`:
 
-## ZIP support (`src/formats/zip.h`, `src/engine/zip_archive.cc`)
+- **EOCD & prepended data**: `ParseZipEnd` locates the EOCD record, resolves ZIP64 EOCD locator (`0x07064B50`) and ZIP64 EOCD (`0x06064B50`) when present, and computes a signed offset `delta` to adjust all stored offsets when data is prepended before the archive.
+- **Central directory walk**: `ForEachZipCentralEntry` walks 46-byte central directory headers (`0x02014B50`) in a single pass and applies `Matcher::Matches` before allocating `FileRecord` state or decoding ZIP64 extra fields.
+- **ZIP64 extra fields**: `ApplyZip64Extra` replaces `0xFFFFFFFF` / `0xFFFF` sentinel values for uncompressed size, compressed size, local header offset, and disk start on matched entries.
+- **File names and encodings**:
+  - Uses UTF-8 directly when general purpose bit 11 (`0x0800`) is set.
+  - Checks the Info-ZIP Unicode Path extra field (`0x7075`) when bit 11 is clear and validates its CRC-32 against the raw entry name.
+  - Falls back to CP437 (`LegacyCodePage::kCp437`) otherwise, normalizing path separators to `'/'`, stripping leading separators, and replacing invalid UTF-8 with `U+FFFD` (`NormalizeEntryName`).
+- **Timestamps and attributes**: `ZipDetails` extracts DOS timestamps, UTC timestamps from extra fields when present (`modified_time_is_utc`), DOS/Windows attributes, Unix `st_mode` (`unix_mode`) for Unix-created entries, encryption flag (`flags & 0x0001`), and compression method (`Method` + `raw_method`).
+- **Local headers**: `ReadZipDataOffsets` reads 30-byte local file headers (`0x04034B50`) only for matched entries, coalescing reads within `IoOptions::coalesce_gap` (default 64 KB) to compute exact data offsets.
 
-- **Methods decoded:** Stored, Deflate, Deflate64. Other methods are listed with their location but get `kUnsupported` when they must be decoded.
-- **ZIP64**, including the ZIP64 extra field, which replaces only the 32-bit fields that are `0xFFFFFFFF`.
-- **Prepended data:** if the stored directory offset is wrong by a fixed amount, fbme computes that amount and adds it to every offset.
-- **Names:** UTF-8 when the flag says so, else code page 437. The Info-ZIP Unicode Path extra (`0x7075`) wins when its CRC matches. Invalid UTF-8 becomes U+FFFD, so the Manifest is always valid UTF-8.
-- **Times:** from the NTFS extra (UTC), else the extended timestamp (UTC), else the DOS fields (local time, `modified_time_is_utc = false`).
-- **Encryption:** encrypted entries (including WinZip AES, extra `0x9901`) get `kEncrypted`. Their location is still reported.
-- **Not supported:** multi-disk archives (`kUnsupported`).
+## CAB Parsing
 
-## CAB support (`src/formats/cab.h`, `src/engine/cab_archive.cc`)
+Implemented in `src/formats/cab.h`, `src/formats/cab.cc`, and `src/engine/cab_archive.cc`:
 
-A CAB stores files in **folders**. A folder is one compressed stream, and its files sit back to back inside it. A folder can only be decoded from its start.
+- **Header (`CFHEADER`, 36 bytes)**: `ParseCabHeader` validates `"MSCF"`, cabinet size, `coffFiles` offset, folder count, file count, flags (`kCabPrevCabinet`, `kCabNextCabinet`, `kCabReservePresent`), reserve sizes (`header_reserve`, `folder_reserve`, `data_reserve`), and optional previous/next cabinet names.
+- **Folder table (`CFFOLDER`)**: `ParseCabFolders` parses each folder's starting data offset (`coffCabStart`), block count, and `typeCompress` (low 4 bits: `kNone = 0`, `kMszip = 1`, `kQuantum = 2`, `kLzx = 3`; bits 8–12: LZX window bits 15–21).
+- **File table (`CFFILE`)**: `ForEachCabFile` walks null-terminated entry names. Entries with attribute bit `0x80` (`kCabNameIsUtf8`) are treated as UTF-8; others decode as CP1252 (`LegacyCodePage::kCp1252`).
+- **Data blocks (`CFDATA`)**: `WalkBlocks` reads only the block headers needed to cover the matched files in each folder (each block decodes to at most `kCabMaxBlockOutput = 32,768` bytes).
+- **Multi-cabinet sets**: files referencing `kCabContinuedFromPrev` (`0xFFFD`), `kCabContinuedToNext` (`0xFFFE`), `kCabContinuedPrevAndNext` (`0xFFFF`), a first folder continued from a previous cabinet, or a `CFDATA` block with `cbUncomp == 0` are marked `StatusCode::kMissingCabinet`.
 
-- **Methods decoded:** Stored, MSZIP, and LZX with every window size (2^15 to 2^21) and E8 translation. Quantum gets `kUnsupported`.
-- **No file CRC.** CAB has none, so `crc32` and `compressed_size` are 0. fbme checks each data block's checksum instead, when the CAB has one. A mismatch gives `kCabChecksumMismatch` to every file that needs that block.
-- **Names:** UTF-8 when attribute `0x80` is set, else code page 1252. `\` becomes `/`.
-- **`raw_method`** is the folder's `typeCompress`. For LZX, bits 8–12 hold the window size as a power of two.
-- **Multi-cabinet sets are not joined.** A file that continues into another cabinet gets `kMissingCabinet`, even when all parts are in the request.
+## Format Registry and Named Formats
 
-## Locations
+Each `Context::Impl` owns a `FormatRegistry` (`src/engine/format_registry.h`) pre-populated with `"zip"` (`ZipFormat()`) and `"cab"` (`CabFormat()`).
 
-Every record carries a `Location`: where its bytes are in `source_file`. In locations mode this is the whole answer.
-
-| `location.kind` | Meaning | What the client does |
-|---|---|---|
-| `kPhysicalRaw` | One range is the file, as is. | Read it. |
-| `kPhysicalExtents` | Several ranges, joined, are the file (a stored CAB folder, cut by block headers). | Read and join them. |
-| `kPhysicalCompressed` | One range holds the file compressed with `method` (ZIP). | Decode it, then check `crc32`. |
-| `kLogicalInFolder` | The payloads of a CAB folder's blocks, from the first block to the one where the file ends. | Decode them in order; the file is `uncompressed_size` bytes at `logical_offset`. |
-| `kNested` | The file is inside an inner archive that is compressed in `source_file`. Ranges count from the start of the decoded inner archive; `inner_kind` says which kind they are. | Decode the inner archive first. |
-
-`directly_readable` is true when no decoding is needed. When a client has no decoder for a location, it can ask for that file in callback mode instead; fbmcp-w's `auto` strategy does exactly this.
+- `Request::format` and `Request::inner_format` can select formats by name (`"zip"`, `"cab"`) instead of `Request::kind`.
+- Passing an unknown format name, or setting `inner_format` without `format`, returns a `Manifest` with `StatusCode::kInvalidArgument`.
+- Every `FileRecord` reports both `archive_kind` (`DetectedKind`) and `format` (`"zip"`, `"cab"`, or `""`).

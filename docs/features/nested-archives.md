@@ -1,57 +1,35 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+# Nested Archives
 
-# Archives inside archives
+`fbme` supports one-level nested archive extraction across all three output modes (`Locations`, `Callback`, `ToFolder`), implemented in `src/engine/nested.cc` and `src/engine/zip_stream.cc`.
 
-Windows driver and setup packages often hold a CAB inside a ZIP, or a ZIP inside a CAB. fbme matches files inside those inner archives directly.
+## Supported Nesting Modes
 
-| Kind | Inputs | Files matched |
-|---|---|---|
-| `kZipWithCab` | ZIP | inside the CABs found in each ZIP |
-| `kCabWithZip` | CAB | inside the ZIPs found in each CAB |
-| `kCabWithCab` | CAB | inside the CABs found in each CAB |
+Configured via `Request::kind`:
+- `ArchiveKind::kZipWithCab`: outer ZIP archives containing inner CAB archives.
+- `ArchiveKind::kCabWithZip`: outer CAB archives containing inner ZIP archives.
+- `ArchiveKind::kCabWithCab`: outer CAB archives containing inner CAB archives.
 
-Files sitting directly in the outer archive are never matched. Nesting is exactly one level: a CAB inside a CAB inside a CAB is just a file. `Request::format` and `Request::inner_format` can name the pair of formats instead of `kind` (`"zip"`, `"cab"`), so a ZIP inside a ZIP also works.
+Alternatively, `Request::format` and `Request::inner_format` can specify any pair of registered format names (`"zip"`, `"cab"`).
 
-```cpp
-fbme::Request req{
-    .archives = {"drivers.zip"},
-    .kind = fbme::ArchiveKind::kZipWithCab,
-    .folder = "drivers/x64",          // inside the inner CABs
-    .match = fbme::Match::Ext({".sys"}),
-    .output = fbme::Output::ToFolder("out"),
-    .inner_folder = "payload",        // only CABs below payload/ in the ZIP
-};
-// payload/net.cab:drivers/x64/net.sys  ->  out/drivers/payload/net.cab/net.sys
-```
+Nesting is strictly one level deep. An outer archive that is valid and processed but contains no matching inner archives emits an archive record with `StatusCode::kNoInnerArchive`.
 
-## How it runs (`src/engine/nested.cc`)
+## Inner Archive Discovery
 
-1. **Find candidates.** The outer directory is read with a second matcher: names ending in the inner format's extension (`.cab`, `.zip`) below `inner_folder`. With `inner_detect = InnerDetect::kMagicAll`, every entry is a candidate, and compressed ones are decoded just far enough to read their first bytes.
-2. **Take inner slots.** Candidates go in batches of at most `max_inner_archives`. A batch takes that many places of the Context's inner-archive semaphore at once. These are separate from the outer archive places, so nested requests cannot deadlock each other.
-3. **Open each inner archive** in one of three ways:
-   - **In place.** An inner archive stored in one piece of the outer file (a stored CAB in a ZIP, or an archive inside one piece of a stored CAB folder) becomes a slice of the outer source. Nothing is copied. Its records' offsets are folded into the outer file, so they get plain locations.
-   - **Decoded into memory**, up to `Limits::max_inner_archive`. Its size counts against `max_total_output`, so a small outer archive cannot hide a huge inner one. Its records get `kNested` locations.
-   - **Streamed** (CAB-with-ZIP only, see below).
-4. **Check the magic.** A candidate that does not start like the inner format is a misnamed file and is dropped without a record.
-5. **Process it** like a top-level archive, with the request's matcher and output mode.
-6. An outer archive with no inner archive gets one record, `kNoInnerArchive`.
+- `Request::inner_folder`: restricts candidate inner archives to a folder inside the outer archive (`""` searches everywhere recursively).
+- `Request::inner_detect`:
+  - `InnerDetect::kExtensionThenMagic` (default): matches outer entries whose extension matches the inner format (`".cab"` or `".zip"`), then verifies the leading magic bytes. Entries with a misleading extension whose magic bytes do not match are silently skipped.
+  - `InnerDetect::kMagicAll`: inspects every outer entry. For stored entries, reads the leading `probe_bytes()` directly; for compressed entries, runs a peek decode pass (`kPeekChunk = 64 KB`) to check magic bytes before deciding which candidates to process.
 
-Every record names its inner archive in `record.inner`: its path, format, method, size and location in the outer file.
+## Three Reading Strategies for Inner Archives
 
-Outer archives run in a sliding window: up to `max_active_archives` slots each take the next outer archive as soon as their last one is done, so one slow archive holds one slot, not a whole window.
+Inner candidates are processed in batches bounded by `ContextOptions::max_inner_archives` (default 4, hard max 8) using `Context::Impl::inner_archives` (`FairSemaphore`):
 
-## Streaming an inner ZIP out of a CAB (`src/engine/zip_stream.cc`)
-
-With `kCabWithZip` and `inner_zip_mode = InnerZipMode::kStream` (the default), an inner ZIP compressed in a CAB folder is read front to back while the folder decodes. It is never held in memory whole.
-
-- **Who drives.** The CAB folder job is stepped one block at a time, and the ZIP reader pulls the next decoded piece when it needs one. Several inner ZIPs in one folder come from one decode.
-- **Each entry** is found by its local header, which has its name, method and usually its sizes. A match is decoded on the fly into the callback or the file. Anything else is skipped. An entry whose sizes come only after its data (flag bit 3) is decoded to find its end; a matched one is held in memory first (at most `max_whole_file`).
-- **The central directory decides.** At the end, every delivered record is checked against it: name, offset, method, encryption, CRC and both sizes. A record that disagrees gets `kDirectoryMismatch`. In folder mode its file is deleted again; a callback has already seen the bytes. A wanted file that the directory lists but the stream did not show is reported with `kDirectoryMismatch` too.
-- **Fallback.** When the local headers cannot be followed (a Stored or encrypted entry with bit 3, an unknown signature, broken Deflate with bit 3, or a directory that is not where the stream ended), the inner ZIP is decoded into memory and read like any ZIP. Files already delivered are not delivered again.
-
-`InnerZipMode::kMaterialize` always decodes the inner ZIP into memory first and trusts only its directory. It is the strict choice. It is also faster on one big inner ZIP that fits in memory, because its files are then decoded on all threads, while a stream is read on one.
-
-## Limits
-
-- A compressed CAB inside a ZIP is always decoded into memory, because reading a CAB needs random access to its folders. One bigger than `max_inner_archive` gets `kLimitExceeded`, detail 5.
-- Streamed files written to a folder take their time stamp from the local header. When only the central directory has the extended time stamp, the file on disk keeps the DOS time.
+1. **Zero-copy slice**: if an inner archive is stored uncompressed in a single contiguous range (`LocationKind::kPhysicalRaw` and not encrypted), `fbme` wraps it with `Source::Slice` without copying or decompressing it. Its size is not limited by `Limits::max_inner_archive`, and its child records have their byte offsets folded directly into the outer `source_file` (`FoldSlice`).
+2. **Streamed inner ZIP (`InnerZipMode::kStream`, default for `kCabWithZip`)**: when the outer format supports streaming capture (`CabFormat`, `can_stream_capture() == true`) and the inner format supports streamed reading (`ZipFormat`, `can_stream_inner() == true`), `StreamInnerZip` (`src/engine/zip_stream.h`, `src/engine/zip_stream.cc`) reads the inner ZIP front to back while its CAB folder is decoded in `1 MB` pieces (`kStreamChunk`), without holding the entire inner ZIP in memory:
+   - Parses local headers in stream order, matches names against the request `Matcher`, and decodes/delivers matches on the fly (including Deflate entries using data descriptors / flag bit 3).
+   - At the end of the stream, reads the central directory via a `Source::Window` tail view and verifies every delivered entry's name, offset, method, sizes, and CRC-32 against the central directory. Discrepancies mark the record `StatusCode::kDirectoryMismatch` (and delete the written file in folder mode). Missing central-directory matches are also reported as `kDirectoryMismatch`.
+   - Falls back (`StreamedZip::End::kFallback`) to materialization when local headers cannot be followed (such as a Stored or encrypted entry with flag bit 3, unknown signature, damaged bit-3 Deflate stream, or misplaced central directory). `MergeMaterialized` then validates already-delivered records against the materialized central directory and suppresses duplicate delivery.
+3. **Materialized in memory (`InnerZipMode::kMaterialize` or non-streamable inner archives)**: decodes the inner archive into a temporary buffer in `4 MB` chunks (`kCaptureChunk`), subject to:
+   - `Limits::max_inner_archive` (when `0`, defaults to `max(memory_budget / max_inner_archives, 64 MB)`). Exceeding it marks the inner archive record `StatusCode::kLimitExceeded` (detail `5`).
+   - `Limits::max_total_output` (materialized inner archive bytes are added to `RequestState::output_total` so a small outer archive cannot hide an oversized inner archive; exceeding it yields `StatusCode::kLimitExceeded` with detail `4`).
+   - Child records are marked `LocationKind::kNested` with `inner_kind` recording their location kind inside the inner archive, and `FileRecord::inner` pointing to an `InnerArchive` descriptor (path, kind, format, method, size, crc32, and location in `source_file`).

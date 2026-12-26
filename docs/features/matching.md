@@ -1,43 +1,40 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+# Entry Matching
 
-# Choosing files: folder, extensions and globs
+`fbme` compiles a `Matcher` (`src/engine/matcher.h`, `src/engine/matcher.cc`) once per `Extract()` call and runs it on raw entry names while walking archive directories. Non-matching entries are discarded before any local header read, ZIP64 extra parse, or decompression occurs.
 
-A request names a folder inside the archive and a pattern for the files in it. fbme keeps only the entries that match, while it walks the archive's directory. Entries that do not match never get a record and are never decoded.
+## Filter Composition
 
-## The request fields
+A file must satisfy all configured criteria on `Request::folder`, `Request::recursive`, and `Request::match`:
 
-| You want | Write |
-|---|---|
-| A folder | `.folder = "drivers/x64"`. `""` is the root. `/` and `\` are the same; a trailing separator is optional. |
-| Some extensions | `Match::Ext({".sys", ".inf"})`. The leading dot is optional. |
-| A pattern on the file name | `Match::Any().Glob({"net*", "*_x64.dll"})`. Supports `*`, `?`, `[abc]`, `[a-z]`, `[!a]`. |
-| A pattern on the path below the folder | `Match().PathGlob({"x64/**/net*.sys"})`. `*` stops at `/`; `**` crosses folders. |
-| Both | `Match::Ext({".sys"}).Glob({"net*"})`. A file must match every part that is set. |
-| Exact case | `.CaseSensitive()`. By default ASCII case is ignored. |
-| Only the folder itself | `.recursive = false` |
+- **Empty `Match` (`Match::Any()`)**: matches every file inside `folder` (respecting `recursive`).
+- **Directory entries**: entries ending in `'/'` or `'\\'` are always skipped.
+- **Folder (`Request::folder`)**: `""` matches from the archive root. `'/'` and `'\\'` are treated identically, and a trailing separator is optional.
+- **Recursion (`Request::recursive`)**: when `true` (default in C++ `Request`), files in subfolders of `folder` match. When `false`, entries containing another separator after `folder` are rejected.
+- **Extensions (`Match::Ext`)**: matches if the file name ends with any listed extension. Leading `'.'` is optional (`".sys"` and `"sys"` are equivalent).
+- **Filename globs (`Match::Glob`)**: matches if the file name (without folder prefix) matches at least one pattern.
+- **Path globs (`Match::PathGlob`)**: matches if the path relative to `Request::folder` matches at least one pattern.
+- **Case sensitivity (`Match::CaseSensitive`)**: ASCII case-insensitive by default (`false`). Setting `true` requires exact byte matches for folder, extensions, and globs.
 
-Example: with `folder = "drivers"` and `Match::Ext({".sys"})`:
+## Evaluation Order and Fast Path
 
-| Entry | Kept? | Why |
-|---|---|---|
-| `drivers/net.sys` | yes | |
-| `Drivers\x64\NET.SYS` | yes | `\` counts as `/`; case is ignored |
-| `drivers_old/net.sys` | no | folders match on whole names |
-| `drivers/.sys` | no | a name needs a character before its extension |
-| `drivers/x64/` | no | folders themselves are never returned |
+`Matcher::Matches(path)` checks filters in cheapest-first order:
 
-## How it is checked (`src/engine/matcher.cc`)
+1. Reject directory entries (trailing `'/'` or `'\\'`).
+2. **Extension check**: compares the last `min(length, 8)` bytes of the entry name using a single 64-bit masked comparison (`value`, `length_mask`, `letter_mask` with `0x20` only at ASCII letter positions), followed by a prefix compare only if an extension is longer than 8 bytes.
+3. **Folder prefix check**: compares normalized prefix bytes treating `'/'` and `'\\'` as equal.
+4. **Non-recursive check**: rejects entries with a separator after the folder prefix when `recursive == false`.
+5. **Glob checks**: runs `GlobMatch` on the filename and `PathGlobMatch` on the relative path (`src/engine/glob.cc`).
 
-The matcher is compiled once per request (`Matcher::Create`) and runs on raw entry names, cheapest checks first:
+## Glob Syntax
 
-1. A name that ends in a separator is a folder entry and is rejected. Size 0 is not used for this, because empty files are real files.
-2. Extensions: one 64-bit compare per extension (`MatchesExtension`, `src/engine/matcher.cc:90`). See [../performance/directory-filtering.md](../performance/directory-filtering.md).
-3. The folder prefix, with `/` and `\` equal.
-4. Without `recursive`, no separator may follow the folder.
-5. Name globs and path globs, only for entries that passed all of the above (`src/engine/glob.cc`).
+Implemented in `src/engine/glob.h` and `src/engine/glob.cc`:
 
-Case folding is ASCII only. Non-ASCII letters must match exactly.
+- `*`: matches any sequence of characters (stops at `'/'` in path mode).
+- `?`: matches any single character (stops at `'/'` in path mode).
+- `[abc]`, `[a-z]`, `[!a]`, `[^a]`: character classes and negated classes.
+- `**` (path mode only): crosses folder boundaries; `"**/"` also matches zero folders.
+- No escape character: `'\\'` is treated as a path separator equal to `'/'` for Windows compatibility.
 
-## Names in legacy code pages
+## Encoding Optimization
 
-ZIP names may be code page 437 and CAB names code page 1252. When every pattern is ASCII, fbme matches the raw bytes directly: a byte of 0x80 or more can never equal an ASCII pattern byte, so the answer is the same. Only when a pattern has non-ASCII text are names converted to UTF-8 before matching (`Matcher::needs_utf8()`).
+When all configured folder prefixes, extensions, and globs are pure ASCII, `Matcher::needs_utf8()` is `false`. Directory walkers then pass raw entry name bytes directly to `Matcher::Matches` without CP437/CP1252-to-UTF-8 transcoding, because non-ASCII bytes (`>= 0x80`) never match ASCII pattern bytes. When any pattern contains non-ASCII bytes, `MatchableName` (`src/engine/entry_name.cc`) transcodes non-UTF-8 entries into UTF-8 before matching.

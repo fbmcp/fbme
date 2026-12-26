@@ -1,147 +1,102 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+# fbme Internal Architecture
 
-# Architecture
+`fbme` v4.0.0 is a C++20 archive extraction engine built around zero-exception error handling (`Status` / `Result<T>`), virtual-memory arenas, bounded concurrency, and direct directory parsing without decompressing unmatched entries.
 
-fbme is one library, built as a static and a shared target from the same object files (`CMakeLists.txt`), with a C++ API, a C API and a C# binding. Its code is split into layers.
+## High-Level Module Layout
 
-For the parts of a request see [data-flow.md](data-flow.md).
-
-## Context
-
-fbme runs inside its caller's process. It has no network code and no state outside a `Context`.
-
-```mermaid
-flowchart LR
-  app["Caller<br/>(C++, C, or .NET through bindings/csharp)"]
-  subgraph proc["Caller's process"]
-    api["fbme API<br/>fbme.h (C++), fbme_c.h (C)"]
-    lib["libfbme<br/>static or shared"]
-  end
-  lic[("fbme.lic<br/>or token string")]
-  in[("ZIP and CAB archives<br/>file paths or memory")]
-  cb["Callback<br/>(decoded bytes, in pieces)"]
-  out[("Output folder")]
-  man["Manifest<br/>records, statuses,<br/>byte locations; JSON / CSV"]
-
-  app --> api --> lib
-  lic --> lib
-  in --> lib
-  lib -- "Output::Locations()" --> man
-  lib -- "Output::Callback()" --> cb
-  lib -- "Output::ToFolder()" --> out
-  lib --> man
+```text
+include/fbme/          Public API: fbme.h (C++20), fbme_c.h (C ABI), status.h, export.h
+src/capi/              C ABI bridge (fbme_c.cc) with struct-size versioning
+src/engine/            Orchestration: Context, Extract, FormatRegistry, Matcher, Pipeline,
+                       FolderOutput, FileSink, NestedWindow, ZipStream, Manifest, ScratchPool
+src/formats/           Pure binary structure parsers (detect, zip, cab) — no decompression
+src/codecs/            Decompressors (libdeflate wrapper, Inflater, LzxDecoder) and CRC-32
+src/core/              Arena, bit readers, caps, scratch_plan, slot_ring, status, text
+src/platform/          OS abstractions: file I/O, mmap, guarded copy, virtual memory,
+                       CPU topology, ThreadPool, CpuGovernor, FairSemaphore
+src/license/           Ed25519 FBM1 license verification, discovery, and runtime attestation
+third_party/libdeflate Vendored libdeflate v1.26 (decompress + CRC-32 linked into libfbme)
+bindings/csharp/Fbme/  NativeAOT-compatible .NET 8 P/Invoke wrapper
 ```
 
-## Layers
+## Archive Format Abstraction
 
-Each layer only uses the layers below it.
+The engine interacts with archive formats through `internal::ArchiveFormat` (`src/engine/archive_format.h`), stored in an immutable `FormatRegistry` (`src/engine/format_registry.h`) inside each `Context::Impl`.
 
-```mermaid
-flowchart TB
-  pub["include/fbme/<br/>public API: fbme.h (C++), fbme_c.h (C), status.h"]
-  capi["src/capi/<br/>C API over the C++ API"]
-  engine["src/engine/<br/>the request pipeline"]
-  formats["src/formats/<br/>ZIP, CAB structures"]
-  codecs["src/codecs/<br/>Deflate, Deflate64, LZX, CRC-32"]
-  license["src/license/<br/>FBM1, Ed25519"]
-  platform["src/platform/<br/>files, mmap, threads, CPU governor"]
-  core["src/core/<br/>arena, bit readers, text helpers"]
-  ld["third_party/libdeflate"]
-  cs["bindings/csharp/Fbme<br/>.NET wrapper over fbme_c.h"]
+- Built-in formats: `ZipFormat()` (`"zip"`, extension `".zip"`) and `CabFormat()` (`"cab"`, extension `".cab"`).
+- Detection (`FormatRegistry::Detect`): reads up to `probe_bytes()` (capped at `kMaxProbeBytes = 4096`) and calls `ProbeHead` on each format. If none match, it tries `ProbeDeep` (used by ZIP to locate an End of Central Directory record when data is prepended, such as a self-extracting stub).
+- Directory reading (`ReadDirectory`): parses only archive metadata, runs `Matcher::Matches` on entry names, records `FileRecord` and `Location` entries into an archive-owned `Arena`, and constructs a format-specific decoding plan.
+- Decoding (`PlanJobs` / `JobSet`): splits matched entries into parallel work units (ZIP read groups or CAB folders), sorted largest-first by estimated work.
 
-  cs --> pub
-  pub --> capi --> engine
-  engine --> formats & codecs & license
-  codecs --> ld
-  formats --> platform
-  codecs --> platform
-  license --> core
-  engine --> platform --> core
-```
+## Execution Pipeline
 
-### What each layer holds
+`fbme::Extract(Context&, const Request&)` (`src/engine/extract.cc`) executes a request in five stages:
 
-| Path | Responsibility |
-|---|---|
-| `include/fbme/` | The public API. `fbme.h` holds `Context`, `Request`, `Match`, `Output`, `Manifest` and `FileRecord`. `fbme_c.h` is the stable C ABI. `status.h` holds `Status` and `Result<T>`. Everything under `src/` is internal. |
-| `src/core/` | Arena allocator, bit readers, thread and archive caps, status names, text helpers (CP437, CP1252, UTF-8, DOS time). Also a slot ring and a scratch planner that are built and tested but not used yet. |
-| `src/platform/` | Positioned file reads and memory maps (`file.h`), output files (`out_file.h`), virtual memory, CPU detection, the thread pool, the CPU governor, the fair semaphore, and the Windows fault guard (`guarded.h`). OS-specific code sits in `*_posix.cc` and `*_win.cc`. |
-| `src/codecs/` | fbme's own Deflate/Deflate64 inflater (`inflate.h`), the LZX decoder (`lzx.h`), the libdeflate wrapper (`deflate.h`) and CRC-32 (`crc32.h`). |
-| `src/formats/` | Raw archive structures: magic-byte detection (`detect.h`), the ZIP end record, central directory, extras and local headers (`zip.h`), and the CAB header, folders, files, data blocks and block checksum (`cab.h`). |
-| `src/license/` | `FBM1` token checking with Ed25519 (`license.h`, `ed25519_verify.h`). See [features/licensing.md](features/licensing.md). |
-| `src/engine/` | Everything that runs a request. See below. |
-| `src/capi/` | `fbme_c.cc` turns C structs into C++ requests and back. |
-| `bindings/csharp/Fbme/` | The .NET binding: P/Invoke over `fbme_c.h`, with the C structs mirrored field by field. |
-| `third_party/libdeflate/` | Vendored libdeflate (MIT). The library ships only its decompressor and CRC-32 (`fbme_libdeflate`); its compressor is linked only into tests and benchmarks. |
+1. **License & validation**: calls `license::CheckCachedLicense` (O(1) cached status plus expiry timestamp check), validates request options, compiles `Matcher::Create`, resolves outer and optional inner `ArchiveFormat` pointers, and computes `whole_file_limit`.
+2. **Locations-only fast path**: for non-nested `Output::Locations()`, dispatches one `ProcessArchive` task per input on `ctx.pool.ParallelFor`, bounded by `ctx.open_archives` (`FairSemaphore`). No data is decompressed.
+3. **Windowed / sliding decode**:
+   - In parallel `Output::Callback` mode with multiple archives, uses a sliding window of up to `max_active_archives` slots so each slot immediately advances to the next archive.
+   - In `Output::ToFolder` or serial mode, processes fixed windows of up to `max_active_archives` archives: opens and reads directories, runs `PlanOutputPaths` on one thread in deterministic input/entry order, creates destination directories, and runs combined `JobSet` batches across the window.
+4. **Nested extraction**: when `inner` format is set, delegates to `RunNested` (`src/engine/nested.cc`), which runs a sliding window over outer archives and batches inner candidates up to `max_inner_archives`.
+5. **Manifest assembly**: moves all `ArchiveResult` records and their owning `Arena` instances into `Manifest` via `ManifestBuilder::Build`, preserving input order and entry order and building `by_path` and `by_archive` lookup maps.
 
-## The engine
+## Codecs and Checksums
 
-| File | Role |
-|---|---|
-| `context.cc`, `context_impl.h` | `Context::Impl` owns the shared state: the resolved limits, the verified license, the thread pool, three fair semaphores (open, active and inner archives), the scratch pool and the format registry. |
-| `extract.cc` | `Extract()`: checks the license and the request, builds the matcher, picks the formats, and runs one of three paths (locations, decode, nested). |
-| `matcher.h`, `glob.h` | Decides which directory entries are wanted. See [features/matching.md](features/matching.md). |
-| `source.h` | One open input: a file read with `pread`, a memory map, or bytes in memory. |
-| `archive_format.h`, `format_registry.h` | The interface every archive format implements, and the list of formats a Context knows (ZIP and CAB). |
-| `zip_format.cc`, `zip_archive.cc` | ZIP: read the directory, plan read groups, decode. |
-| `cab_format.cc`, `cab_archive.cc` | CAB: read the directory, walk data blocks, decode one folder per job. |
-| `pipeline.cc` | Steps shared by all formats: `ProcessArchive` (open, detect, read the directory) and `RunJobs` (run the decoding jobs, largest first). |
-| `nested.cc`, `zip_stream.cc` | Archives inside archives, and the inner ZIP streamed out of a CAB folder. See [features/nested-archives.md](features/nested-archives.md). |
-| `file_sink.h` | Receives decoded bytes in order, re-cuts them into pieces, checks the CRC, and hands them to a consumer (the callback or the folder writer). |
-| `folder_output.cc`, `out_path.cc` | Folder mode: plan and clean output paths, create folders, write files. |
-| `scratch.h` | A pool of per-job working memory: an arena, a libdeflate decompressor and an fbme inflater. |
-| `manifest.cc`, `manifest_builder.h` | Builds the Manifest from per-archive results, and exports JSON and CSV. |
+- **Vendored `libdeflate` v1.26** (`cmake/Libdeflate.cmake`):
+  - Only `utils.c`, `arm/cpu_features.c`, `x86/cpu_features.c`, `deflate_decompress.c`, and `crc32.c` ship inside `libfbme`. `deflate_compress.c` is built as a separate static library (`fbme_libdeflate_compress`) for tests and benchmarks only.
+  - Shared-library builds hide all `libdeflate_*` symbols (`-unexported_symbol,_libdeflate_*` on macOS, `--version-script` exporting `*fbme*` on Linux) so callers linking their own `libdeflate` do not hit symbol collisions.
+  - Used for whole-buffer Deflate (`InflateWithLibdeflate`) and hardware-accelerated CRC-32 (`Crc32`).
+- **Custom `Inflater`** (`src/codecs/inflate.h`, `src/codecs/inflate.cc`):
+  - Handles streaming Deflate (fixed memory via a `[64 KB history | chunk | 65538-byte max match | 64-byte slack]` sliding buffer), Deflate64 (64 KB window, length code 285 with 16 extra bits, distance codes 30/31), and MSZIP blocks (`DecodeWithHistory`, referencing 32 KB of prior block output).
+- **Custom `LzxDecoder`** (`src/codecs/lzx.h`, `src/codecs/lzx.cc`):
+  - Decodes CAB LZX folders with 15–21-bit windows (32 KB to 2 MB), 32 KB output frames, verbatim/aligned/uncompressed blocks, `MsbWordBitReader`, and Intel E8 call translation on a copy of each frame (never mutating the LZ77 history window).
 
-## The format interface
+## Memory, Concurrency, and I/O
 
-The engine knows formats only through `ArchiveFormat` (`src/engine/archive_format.h`). A format can probe an input's first bytes (`ProbeHead`, `ProbeDeep`), read its directory into records (`ReadDirectory`), mark files it cannot decode (`CheckFiles`), and plan decoding jobs (`PlanJobs`). Matching, limits, CRC checks, chunking, folder output, scheduling and the Manifest stay in the engine. So ZIP and CAB share all of that code.
+- **Virtual-memory `Arena`** (`src/core/arena.h`): reserves address space up front, commits physical pages on demand, allocates via bump pointer without moving pointers, rewinds in bulk, and chains up to 32 blocks if exhausted.
+- **`ScratchPool`** (`src/engine/scratch.h`): lives in `Context::Impl` and leases one `Scratch` (a scratch `Arena`, `libdeflate_decompressor*`, `Inflater`, and lazy-initialized `LzxDecoder`) per concurrent job. On release, arenas rewind and trim committed memory above a small working set.
+- **Bounded concurrency**:
+  - `ThreadPool` (`src/platform/thread_pool.h`): fixed pool with caller-runs batches, atomic job counter on the hot path, brief worker spin before sleep, and optional `CpuGovernor`.
+  - `CpuGovernor` (`src/platform/cpu_governor.h`): credit-based steady-clock pacer that caps average busy threads when `max_cpu_percent < 100`.
+  - `FairSemaphore` (`src/platform/fair_semaphore.h`): FIFO ticket semaphore enforcing `max_open_archives`, `max_active_archives`, and `max_inner_archives` across all concurrent requests on a `Context`.
+- **Archive `Source` I/O** (`src/engine/source.h`, `src/engine/source.cc`):
+  - Supports disk files, client memory spans, zero-copy `Slice` views (for stored inner archives), and `Window` views (for streamed inner ZIP tails).
+  - `IoMode::kAuto` memory-maps local files >= `map_threshold` (default 16 MB) and uses positioned reads (`pread` / `ReadFile`) otherwise.
+  - Coalesces nearby local header reads within `coalesce_gap` (default 64 KB) and groups nearby ZIP data reads up to 4 MB (`kMaxGroupBytes`).
+  - On Windows, mapped file reads always copy through `GuardedCopy` (`src/platform/guarded_win.c`) using SEH to convert `EXCEPTION_IN_PAGE_ERROR` into `StatusCode::kIo`.
 
-`FormatRegistry::Add` can append more formats, and a request can name formats with `Request::format` and `Request::inner_format`. There is no public function yet to add a format to a Context, so in practice only `"zip"` and `"cab"` exist.
+## Safety Limits and Defenses
 
-## How the parts connect
+- **Zip-bomb and resource limits** (`Limits` in `include/fbme/fbme.h`):
+  - `max_entries` (default 10,000,000 per archive).
+  - `max_name_length` (default 4,096 bytes; NUL bytes in names also yield `kPathRejected`).
+  - `max_total_output` (default 1 TB across a request, tracked atomically including materialized inner archives).
+  - `max_ratio` (default 1000 for files >= 1 MB; 0 disables).
+  - `FlagOverlaps` (`src/engine/zip_archive.cc`): sorts ZIP entry byte ranges and rejects overlapping ranges with `kLimitExceeded` (detail `1`).
+  - `max_whole_file` and `max_inner_archive` bound single-buffer memory usage.
+- **Output path sanitization** (`src/engine/out_path.cc`):
+  - Rejects empty components, `.`, `..`, components > `kMaxComponentBytes`, embedded NUL/`/`/`\`, control characters `< 0x20`, Windows forbidden characters (`<>:"|?*`), trailing dots/spaces, and Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0–9`, `LPT0–9`, including superscript digits `¹²³`).
+  - `Output::ToFolder` never sets setuid, setgid, or sticky permission bits, deletes partially written files on failure, and resolves case-insensitive collisions deterministically via `FolderState::claims`.
 
-1. The client creates a `Context` once. It resolves the caps, verifies the license, and starts the thread pool.
-2. `Extract(context, request)` builds a `RequestState` that every job of the request shares: the matcher, the sink options, the stop flag and the running output total (`src/engine/request_state.h`).
-3. `ProcessArchive` opens each input as a `Source`, detects its format, and calls the format's `ReadDirectory`. The result is an `ArchiveResult`: records in an arena, plus a private decode plan.
-4. In the decoding modes, `RunJobs` asks each format for a `JobSet` and runs its units on the pool. Each unit decodes and pushes bytes through a `FileSink`.
-5. `ManifestBuilder::Build` takes over the per-archive arenas and returns the Manifest.
+## Licensing and Integrity
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant App as Caller
-  participant Ctx as Context
-  participant X as Extract()
-  participant PA as ProcessArchive
-  participant F as ArchiveFormat (ZIP / CAB)
-  participant RJ as RunJobs (thread pool)
-  participant S as FileSink
-  participant MB as ManifestBuilder
+- `src/license/license.cc` verifies `FBM1.<base64url-json>.<base64url-ed25519-sig>` tokens against XOR-masked compiled-in production Ed25519 keys (`src/license/pubkeys.generated.h`) with `FBME_BUILD_EPOCH` as a clock-skew floor.
+- `license.cc` and `ed25519_verify.cc` are compiled with `FBME_OBFUSCATE_FLAGS` (`-O3 -fomit-frame-pointer -ffunction-sections -fdata-sections` plus `-fno-semantic-interposition` on Linux; `/Oi /Ob1` on MSVC).
+- `fbme_attest` (`src/license/license.cc`) runs an Ed25519 self-test (valid and tampered vectors) and returns a SHA-512 MAC over `"FBMATTEST1|fbme|<version>|<nonce>|<pubkey>"`.
 
-  App->>Ctx: create (caps, license, threads)
-  Ctx->>Ctx: verify license, start pool
-  App->>X: Extract(context, request)
-  X->>X: check license and request, build matcher, RequestState
-  loop each input
-    X->>PA: open Source, detect format
-    PA->>F: ReadDirectory
-    F-->>PA: records + decode plan
-  end
-  alt Locations
-    X->>MB: records with byte ranges
-  else Callback or Folder
-    X->>RJ: JobSet per archive, largest first
-    RJ->>F: decode unit (inflate, LZX, nested)
-    F->>S: bytes in order
-    S->>S: re-cut pieces, check CRC
-    S-->>App: callback, or file written
-  end
-  X->>MB: Build
-  MB-->>App: Manifest
-```
+## C ABI and Bindings
 
-[data-flow.md](data-flow.md) follows one request through these steps.
+- `include/fbme/fbme_c.h` and `src/capi/fbme_c.cc` expose an `extern "C"` ABI where every input/output struct begins with `uint32_t size` set to `sizeof(struct)`. `UsableSize()` copies the minimum of caller and library struct sizes for forward/backward ABI compatibility.
+- Static assertions enforce layout equivalence between `fbme_byte_range` and `fbme::ByteRange` and enum alignment between C constants and C++ enums.
+- `bindings/csharp/Fbme/` provides a `net8.0`, `IsAotCompatible` C# wrapper using `LibraryImport` / `[UnmanagedCallersOnly]` callbacks and `FbmeLibrary` dynamic library resolution.
 
-## Errors
+## Build, Hardening, PGO, and Fuzzing
 
-The library never throws. It is built with `-fno-exceptions -fno-rtti` (`cmake/FbmeFlags.cmake`). Every operation that can fail returns a `Status` (a code plus a detail number) or a `Result<T>`. A problem with one file or one archive goes into that record's status. Only an invalid request, or a missing or invalid license, fails the whole Manifest (`Manifest::status()`).
+- **Targets** (`CMakeLists.txt`): `fbme_objects` compiled once and linked into `fbme` (static, `fbme_static` on Windows) and `fbme_shared` (`libfbme.so` / `libfbme.dylib` / `fbme.dll`, version `4.0.0`, SOVERSION `4`).
+- **No exceptions / no RTTI**: enforced on library targets via `cmake/FbmeFlags.cmake`.
+- **Exploit mitigations** (`cmake/FbmeHardening.cmake`, `FBME_HARDEN=ON` by default, disabled in sanitizer/fuzzer builds):
+  - POSIX: `-fstack-protector-strong`, `-fstack-clash-protection` (when supported); on Linux additionally `-D_FORTIFY_SOURCE=2` (non-Debug), `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack`.
+  - MSVC: `/GS /guard:cf` and `/guard:cf /DYNAMICBASE /NXCOMPAT`.
+- **LTO & stripping**: IPO enabled in `Release` / `RelWithDebInfo` when `FBME_LTO=ON` and sanitizers are off; Release link flags strip symbols and dead-strip sections.
+- **PGO** (`cmake/Pgo.cmake`): `pgo-gen` instruments both `fbme` and vendored `libdeflate`, `pgo-train` runs `fbme_bench` and merges profiles (`llvm-profdata`), and `pgo-use` rebuilds with the merged profile.
+- **Fuzzing** (`fuzz/CMakeLists.txt`): 5 libFuzzer targets (`fbme_cab_fuzzer`, `fbme_inflate_fuzzer`, `fbme_lzx_fuzzer`, `fbme_path_fuzzer`, `fbme_zip_fuzzer`) plus `fbme_make_seeds`.

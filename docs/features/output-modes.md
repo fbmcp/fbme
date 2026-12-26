@@ -1,88 +1,69 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
+# Output Modes and Manifests
 
-# Output modes: locations, callback, folder
+`fbme` supports three output modes configured via `Request::output`, and returns a `Manifest` describing every matched file and any archive-level errors or skips.
 
-Every request picks one output mode with `Request::output`. All three return a Manifest with one record per matching file.
+## 1. Locations Mode (`Output::Locations()`)
 
-| Mode | fbme does | You get |
-|---|---|---|
-| `Output::Locations()` (default) | Reads only the directories. Decodes nothing. | Where each file's bytes are ([archive-formats.md](archive-formats.md#locations)). The fastest mode. |
-| `Output::Callback(fn, options)` | Decodes each file and checks its CRC. | `fn` is called with the bytes, whole or in pieces. |
-| `Output::ToFolder(dir, options)` | Decodes, checks and writes each file. | Files on disk; each record's `disk_path` says where. |
+Decodes nothing. Reads archive directories and populates each `FileRecord::location` with exact byte locations in `source_file`:
 
-## Callback
+| `LocationKind` | Meaning | `directly_readable` |
+| --- | --- | --- |
+| `kNone` | Archive record or failed entry | `false` |
+| `kPhysicalRaw` | One contiguous byte range in `source_file` holding uncompressed bytes | `true` |
+| `kPhysicalCompressed` | One byte range in `source_file` compressed with `FileRecord::method` | `false` |
+| `kPhysicalExtents` | Multiple byte ranges in `source_file` to concatenate (e.g., stored CAB spanning blocks) | `true` |
+| `kLogicalInFolder` | CAB `CFDATA` block payload ranges from folder start to file end; decode in order and slice `uncompressed_size` bytes at `logical_offset` | `false` |
+| `kNested` | File inside a compressed inner archive; `ranges` and `logical_offset` are relative to the decoded inner archive (`FileRecord::inner`), with `inner_kind` giving its location kind | `false` |
 
-```cpp
-req.output = fbme::Output::Callback(
-    [](const fbme::FileRecord& f, const fbme::Chunk& piece) {
-      parser.Feed(f.path, piece.data);  // piece.offset: where it starts
-      if (piece.last && parser.Found(f.path)) {
-        return fbme::CallbackAction::kStopAll;  // got what we need
-      }
-      return fbme::CallbackAction::kContinue;
-    },
-    {.chunk_size = 256 << 10});
-```
+Stored inner archives that occupy one contiguous range have their offsets folded directly into `source_file` and use plain location kinds rather than `kNested`.
 
-- The callback takes `(const FileRecord&, ByteView)` or `(const FileRecord&, const Chunk&)`. It returns a `CallbackAction`, or `void` for "always continue". It must not throw.
-- The bytes are valid only during the call. Stored files from a memory input or a memory map come as a zero-copy view of the archive.
+## 2. Callback Mode (`Output::Callback(fn, options)`)
 
-| `CallbackOptions` | Default | Meaning |
-|---|---|---|
-| `parallel` | `true` | Several threads call back at once, for different files. `false`: one thread, input order, then entry order. |
-| `whole_file` | `false` | `false`: pieces of about `chunk_size`, so any file size needs little memory. `true`: one call per file, for files up to `Limits::max_whole_file`. |
-| `chunk_size` | 1 MB | Piece size. |
-| `verify_crc` | `true` | Check each ZIP file's CRC-32. |
+Decompresses matched entries and invokes `fn` with `(const FileRecord&, const Chunk&)` or `(const FileRecord&, ByteView)`. Callbacks must not throw.
 
-**A file is good only once you see `last`.** The piece that completes a file is handed over only after its CRC matched (`src/engine/file_sink.h`). A file whose CRC fails gets `kCrcMismatch` and never sees `last`. An empty file still gets one empty piece with `last` set.
+Options (`CallbackOptions`):
+- `parallel` (default `true`): invokes callbacks concurrently across worker threads for different files. When `false`, runs on one thread in input order and entry order.
+- `whole_file` (default `false`): when `false`, delivers chunks of roughly `chunk_size` bytes (default `1 MB`). When `true`, delivers one call per file up to `Limits::max_whole_file`.
+- `chunk_size` (default `1 MB`): target piece size in chunked mode; must be non-zero when `whole_file` is `false`.
+- `verify_crc` (default `true`): verifies ZIP CRC-32 (or CAB block checksums) before delivering the chunk with `Chunk::last == true`.
 
-| `CallbackAction` | Effect |
-|---|---|
-| `kContinue` | Go on. |
-| `kSkipRestOfFile` | No more pieces of this file. Its status becomes `kCancelled`. |
-| `kStopArchive` | No more files from this archive. |
-| `kStopAll` | End the whole request. |
+Early termination via `CallbackAction`:
+- `kContinue`: continue decoding.
+- `kSkipRestOfFile`: stop decoding the current file (marks record `kCancelled` with detail `1` if not yet on `last`).
+- `kStopArchive`: stop decoding remaining files in the current archive.
+- `kStopAll`: stop the entire request.
 
-`Request::cancel` takes a `CancelToken`; calling `Cancel()` on any copy, from any thread, stops the request. Stopping is cooperative: the flags are checked before each file and each piece. Files not delivered get `kCancelled`, with detail 0 (never started) or 1 (stopped part-way).
+## 3. Folder Mode (`Output::ToFolder(dir, options)`)
 
-## Folder
+Decompresses matched entries and writes them under `dir` (created if needed), populating `FileRecord::disk_path` with the absolute normalized path.
 
-```cpp
-req.output = fbme::Output::ToFolder("out", {.layout = fbme::FolderLayout::kFlat,
-                                            .overwrite = fbme::Overwrite::kRename});
-```
+To keep output deterministic under multithreaded decoding, folder mode plans all output paths on a single thread per archive window (`PlanOutputPaths` in `src/engine/folder_output.h`) before parallel decoding begins. Failed files (bad CRC, I/O error, cancellation) are deleted automatically (`RemoveOutput`).
 
-The output folder is created if needed. When `Extract` returns, every file is closed.
+Options (`FolderOptions`):
+- `layout` (`FolderLayout`):
+  - `kPerArchive` (default): `<archive name>/<path below request folder>` (duplicate archive stems become `name (1)`, `name (2)`, ...). For nested archives, includes the cleaned inner archive path.
+  - `kRelativeToFolder`: `<path below request folder>` across all archives.
+  - `kFlat`: `<file name>` only (collisions numbered `name (1).ext`, ...).
+- `overwrite` (`Overwrite`, comparing paths ASCII case-insensitively):
+  - `kOverwrite` (default): replace existing files on disk (never replaces directories).
+  - `kSkip`: keep existing files; mark record `kAlreadyExists`.
+  - `kError`: like `kSkip`, and stop the rest of the request (`kCancelled`).
+  - `kRename`: write as `name (1).ext`, `name (2).ext`, ....
+  - `kAlreadyExists` detail values: `0` (already on disk; `disk_path` names the existing file), `1` (earlier file in the same request claimed the path), `2` (a file blocks a required directory).
+- `keep_timestamps` (default `true`): restores file modification time from archive metadata.
+- `keep_attributes` (default `true`): restores Unix mode bits (never setting setuid, setgid, or sticky bits) or Windows read-only/hidden/system attributes.
+- `durable` (default `false`): flushes each file to disk before reporting completion.
+- `verify_crc` (default `true`): verifies ZIP CRC-32 / CAB block checksums before finalizing.
 
-**Where files go.** The example entry is `drivers/x64/sub/net.sys` in `a.zip`, with `folder = "drivers/x64"`.
+Internal chunk size for folder writes is `4 MB` (`kFolderChunk`). On Windows, `OutputTree::Drain()` waits for background file closes before `Extract()` returns.
 
-| `layout` | Path below the output folder |
-|---|---|
-| `kPerArchive` (default) | `a/sub/net.sys`. Two inputs named `a` become `a` and `a (1)`. |
-| `kRelativeToFolder` | `sub/net.sys`, all archives together. |
-| `kFlat` | `net.sys`. Repeated names become `net (1).sys`, `net (2).sys`. |
+## Manifest and Export
 
-**When the path is taken.** Paths are compared ignoring ASCII case, like the default APFS and NTFS volumes.
+`Manifest` (`include/fbme/fbme.h`, `src/engine/manifest.cc`) holds all `FileRecord` entries in archive order then entry order, backed by moved archive `Arena` instances:
 
-| `overwrite` | A file already on disk |
-|---|---|
-| `kOverwrite` (default) | Is replaced. A read-only file or a symbolic link is removed and created again, so a link's target is never written. A folder is never replaced. |
-| `kSkip` | Is kept. The new file gets `kAlreadyExists`, detail 0. |
-| `kError` | Is kept, and the request stops. |
-| `kRename` | Is kept. The new file gets the next free `name (n).ext`. |
-
-Inside one request, the first file in input order, then entry order, wins. A later file with the same path gets `kAlreadyExists` detail 1, or a numbered name with `kRename` or `kFlat`. A file in the way of a needed folder gives detail 2. The result never depends on thread timing, because all paths are planned on one thread before decoding (`PlanOutputPaths`, `src/engine/folder_output.cc`).
-
-| `FolderOptions` | Default | Meaning |
-|---|---|---|
-| `keep_timestamps` | `true` | Set the modification time from the archive. DOS times are read as the machine's local time. |
-| `keep_attributes` | `true` | Unix permission bits (masked to `0777`, so never setuid, setgid or sticky), or the read-only, hidden and system attributes on Windows. |
-| `durable` | `false` | Flush each file to the disk before it counts as done (`F_FULLFSYNC` on macOS). Slow. |
-| `verify_crc` | `true` | Check each file's CRC-32. |
-
-**Safety** (`src/engine/out_path.cc`, `src/platform/out_file_posix.cc`):
-- A name with a `..` part, or a part longer than 255 bytes, gets `kPathRejected`.
-- On Windows, device names (`CON`, `NUL`, `COM1`…), control characters, `<>:"|?*`, and a trailing dot or space are rejected too.
-- On macOS, files are opened with `O_NOFOLLOW_ANY`, so a symbolic link anywhere in the path is refused. On Linux (not a target platform) only the last part is protected.
-- A file that fails while being written (bad CRC, wrong size, cancel, disk error) is deleted again. A record with status `kOk` always means a complete, verified file.
-- On Windows, handles are closed on a background thread, because `CloseHandle` can block while antivirus software scans a new file. `Extract` waits for all of them before it returns.
+- `records()`, `size()`, `operator[]`, `begin()`, `end()`
+- `Find(path)`: O(1) lookup of the first `RecordType::kFile` record with `path`
+- `ForArchive(source_file)`: slice of records belonging to one input
+- `Summary()`: returns `ManifestSummary` (`files_ok`, `files_failed`, `archives_processed`, `archives_skipped`, `archives_failed`, `bytes`)
+- `status()`: request-level `Status` (e.g., `kInvalidArgument`, `kLicenseMissing`, `kLicenseExpired`)
+- Serialization: `ToJson()`, `WriteJson(path)`, `ToCsv()`, `WriteCsv(path)`

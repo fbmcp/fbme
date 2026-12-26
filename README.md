@@ -1,61 +1,70 @@
-<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis. SPDX-License-Identifier: MIT -->
-
 # fbme
 
-fbme is a fast bare metal extractor. It is a C++20 library with a C API that pulls only the files you ask for out of ZIP and CAB archives, including CABs inside ZIPs and ZIPs inside CABs. It reads only the archive directories, keeps only matching files, and either reports where their bytes are, hands the bytes to a callback, or writes them to a folder.
+`fbme` (v4.0.0) is a C++20 native library for inspecting and extracting ZIP and CAB archives. It reads archive directories without decompressing unmatched entries, supports one-level nested archives (ZIP-in-CAB, CAB-in-ZIP, CAB-in-CAB), and exposes a C++20 API, a versioned C ABI (`libfbme`), and a NativeAOT-compatible C# binding (`Fbme`).
 
-```cpp
-fbme::Context ctx;
-fbme::Request req{
-    .archives = {"setup.zip"},
-    .kind = fbme::ArchiveKind::kZip,
-    .folder = "drivers/x64",
-    .match = fbme::Match::Ext({".sys", ".inf"}),
-    .output = fbme::Output::Locations(),  // or Callback(fn), ToFolder("out")
-};
-fbme::Manifest manifest = fbme::Extract(ctx, req);
-```
+For the full documentation map, see [index.md](./index.md).
 
-A license token is required to run requests ([docs/features/licensing.md](docs/features/licensing.md)).
+## What It Does
 
-## Build and test
+- Parses ZIP (including ZIP64 and prepended self-extracting stubs) and Microsoft CAB archives using magic-byte detection.
+- Decompresses Stored, Deflate (via vendored `libdeflate` v1.26 and a streaming `Inflater`), Deflate64, MSZIP, and LZX (15–21-bit windows with E8 translation).
+- Filters entries by folder, extension, filename glob, and relative path glob (`**`) before decompression.
+- Produces output in three modes: byte-range locations (`Locations`), streaming or whole-file callbacks (`Callback`), or direct disk extraction (`ToFolder`).
+- Enforces safety limits (entry count, name length, compression ratio, total output, overlapping ZIP ranges, path traversal and Windows reserved device-name rejection).
+- Verifies `FBM1` Ed25519 license tokens and provides runtime attestation (`fbme_attest`).
 
-Requirements: CMake 3.24+ and a C++20 compiler (Apple clang 15+, MSVC 2022, or clang-cl). Platforms: macOS ARM64, Linux x64 and ARM64, and Windows x64 (MSVC and clang-cl), each built and tested in CI.
+## Prerequisites
 
-```sh
+- CMake >= 3.24
+- C++20 and C11 compiler (Clang, GCC, or MSVC / Visual Studio 17 2022)
+- Ninja or platform build generator
+- Optional: Python 3 (for `PythonVerifyZip` test), `cabextract` (for `CabextractVerifyCab` test), `clang-format` / `clang-tidy` (for style targets), `llvm-profdata` (for PGO), Homebrew LLVM or `libclang-rt` (for libFuzzer), .NET 8 SDK (for `bindings/csharp/Fbme`)
+- A valid `fbme` license in `FBME_LICENSE` (or `FBME_LICENSE_FILE` / `fbme.lic`) when running tests that execute `Extract()`
+
+## Build and Test
+
+Using the presets in `CMakePresets.json`:
+
+```bash
+# Release build (-O3, LTO, exploit mitigations)
 cmake --preset release
 cmake --build --preset release
-ctest --preset release
+
+# Run unit and verification tests (requires FBME_LICENSE in environment at configure time)
+ctest --preset release --output-on-failure
+
+# Debug build and tests
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug --output-on-failure
 ```
 
-Link with `fbme::fbme` (static) or `fbme::fbme_shared`, and include `fbme/fbme.h` or `fbme/fbme_c.h`.
+Other presets:
 
-Every build has exploit mitigations on (`FBME_HARDEN`, `cmake/FbmeHardening.cmake`): stack protector, `_FORTIFY_SOURCE`, stack clash probes, full RELRO on Linux and Control Flow Guard on Windows. Sanitizer and fuzzer builds leave them off.
+```bash
+# AddressSanitizer + UndefinedBehaviorSanitizer
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan --output-on-failure
+
+# ThreadSanitizer
+cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan --output-on-failure
+
+# Profile-guided optimization (PGO)
+cmake --preset pgo-gen && cmake --build --preset pgo-gen --target pgo-train
+cmake --preset pgo-use && cmake --build --preset pgo-use
+
+# libFuzzer targets (Clang only)
+cmake --preset fuzz && cmake --build --preset fuzz
+
+# Windows (Visual Studio 17 2022)
+cmake --preset windows-msvc && cmake --build --preset windows-msvc && ctest --preset windows-msvc --output-on-failure
+```
+
+C# binding:
+
+```bash
+dotnet build bindings/csharp/Fbme/Fbme.csproj -c Release
+```
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md): layers and modules
-- [docs/data-flow.md](docs/data-flow.md): one request, end to end
-- [docs/testing.md](docs/testing.md): tests, fuzzing, CI
-- Features
-  - [archive-formats.md](docs/features/archive-formats.md): ZIP, CAB, detection, locations
-  - [matching.md](docs/features/matching.md): folder, extensions, globs
-  - [output-modes.md](docs/features/output-modes.md): locations, callback, folder
-  - [nested-archives.md](docs/features/nested-archives.md): archives inside archives
-  - [limits-and-statuses.md](docs/features/limits-and-statuses.md): safety limits and status codes
-  - [context.md](docs/features/context.md): threads, caps, memory budget, CPU limit
-  - [c-api.md](docs/features/c-api.md): the C API and its C# binding (`bindings/csharp`)
-  - [licensing.md](docs/features/licensing.md): license tokens
-- Performance
-  - [memory.md](docs/performance/memory.md): arenas, scratch reuse
-  - [io.md](docs/performance/io.md): reads, maps, merged reads
-  - [directory-filtering.md](docs/performance/directory-filtering.md): matching while walking the directory
-  - [scheduling.md](docs/performance/scheduling.md): thread pool, windows, CPU governor
-  - [decoders.md](docs/performance/decoders.md): inflater, LZX, CRC
-  - [folder-writes.md](docs/performance/folder-writes.md): writing files
-  - [pgo.md](docs/performance/pgo.md): build flags and PGO
-  - [benchmarks.md](docs/performance/benchmarks.md): `fbme_bench`
-
-## License
-
-MIT, see [LICENSE](LICENSE). It bundles [libdeflate](https://github.com/ebiggers/libdeflate) (MIT), see `third_party/libdeflate/COPYING`.
+See [index.md](./index.md) for the complete list of architecture, system integration, and feature documents.
