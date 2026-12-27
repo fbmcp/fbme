@@ -1,8 +1,7 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
-"""Independent check of fbme's three output modes
-(docs/features/output-modes.md).
+"""Independent check of fbme's three output modes.
 
 For each archive it computes the expected matches with Python's zipfile
 and its own folder/extension rules, runs fbme (through the helper), then:

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Output::ToFolder (docs/features/output-modes.md).
+// Output::ToFolder.
 //
 // Writing happens in two steps per window of archives:
 //

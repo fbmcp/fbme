@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// fbme::Extract: runs one request (docs/data-flow.md).
+// fbme::Extract: runs one request.
 //
 // Every kind, and every format or pair of formats named by Request::format
 // and Request::inner_format, works in all three output modes. Nested
@@ -226,7 +226,7 @@ Manifest Extract(Context& context, const Request& request) {
   if (!state.decode && !nested) {
     ctx.pool.ParallelFor(results.size(), [&](size_t i) {
       // Caps the archives open at once across all requests
-      // (docs/performance/scheduling.md).
+      //.
       internal::SemaphoreSlot slot(ctx.open_archives);
       internal::ProcessArchive(request.archives[i], state, state.matcher, false,
                                results[i], nullptr);

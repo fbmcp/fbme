@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
-# Profile-guided optimisation (docs/performance/pgo.md): build with
+# Profile-guided optimisation: build with
 # FBME_PGO=generate, run the benchmark harness as the training workload,
 # then build again with FBME_PGO=use. The presets do this in three commands:
 #   cmake --preset pgo-gen && cmake --build --preset pgo-gen --target pgo-train

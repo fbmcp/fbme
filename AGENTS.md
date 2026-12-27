@@ -17,6 +17,7 @@ Keep documentation organized in this exact layout:
 - Treat source code, headers, build scripts, and tests as the sole source of truth. Verify every symbol, flag, default, and behavior in code before documenting it.
 - Document only implemented behavior. Do not write roadmaps, speculative designs, unimplemented ideas, or placeholders (no `TODO`, `TBD`, `FIXME`, `planned`, `future`, `coming soon`, or `left for later`).
 - Use technical, simple, direct, and grounded prose. Avoid marketing language and rhetorical filler (do not use phrases such as "not only ... but also ...", "seamlessly", "leverages", or "empowers").
+- **No documents in code comments.** Never name, link to, or cite a documentation file (`*.md`) in a code comment, docstring, or configuration-file comment. Write the reason in the comment itself. When you edit a comment that names one, remove the reference. Files the program reads or packages at run time are not documentation files.
 
 ## Repository Layout
 

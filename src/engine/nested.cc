@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// kZipWithCab, kCabWithZip and kCabWithCab (docs/features/nested-archives.md):
+// kZipWithCab, kCabWithZip and kCabWithCab:
 // files inside the inner archives found in each outer archive. Nesting is
 // exactly one level.
 //
@@ -458,7 +458,7 @@ void NestedWindow::Stream(std::span<Candidate> batch,
 void NestedWindow::RunBatch(size_t begin, size_t end) {
   const std::span<Candidate> batch(candidates_.data() + begin, end - begin);
   // Inner archives held at once, across all requests
-  // (docs/features/nested-archives.md).
+  //.
   SemaphoreSlot slots(ctx_.inner_archives, static_cast<int>(batch.size()));
   const bool stopped = state_.Stopped();
   bool any_stream = false;
@@ -631,7 +631,7 @@ void RunNested(RequestState& state, const Matcher& candidates,
                      : 1;
   // A sliding window: each slot takes the next outer archive as soon as its
   // last one is done, so a slow archive holds one slot, not a whole window
-  // (docs/performance/scheduling.md). Records stay in input order: each
+  //. Records stay in input order: each
   // archive has its own result.
   std::atomic<size_t> next{0};
   auto slot = [&](size_t) {

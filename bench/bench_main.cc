@@ -165,7 +165,7 @@ void BenchLibdeflateCrc(const std::vector<uint8_t>& data) {
 constexpr size_t kInflateChunk = size_t{1} << 20;
 
 // Target: our inflater reaches at least 85% of libdeflate
-// (docs/performance/decoders.md).
+//.
 void BenchInflate(std::string_view label, const std::vector<uint8_t>& data) {
   libdeflate_compressor* c = libdeflate_alloc_compressor(6);
   std::vector<uint8_t> packed(
@@ -242,7 +242,7 @@ void BenchThreadPool() {
 
 // Target: a 100,000-entry central directory filtered in about 2 ms, and
 // locations for ~5% of the entries in under 5 ms
-// (docs/performance/directory-filtering.md).
+//.
 void BenchZipDirectory() {
   static const char* const kExts[] = {
       ".sys", ".inf", ".dll", ".exe", ".txt", ".xml",     ".cat",
@@ -298,7 +298,7 @@ void BenchZipDirectory() {
   std::filesystem::remove(path);
 }
 
-// End-to-end callback extraction (docs/performance/benchmarks.md): every
+// End-to-end callback extraction: every
 // file of a ZIP decoded and handed to a callback that only touches the
 // bytes.
 void BenchZipCallback(const std::vector<uint8_t>& corpus) {
@@ -354,7 +354,7 @@ void BenchZipCallback(const std::vector<uint8_t>& corpus) {
   std::filesystem::remove(path);
 }
 
-// Folder output (docs/performance/folder-writes.md). Each run starts from
+// Folder output. Each run starts from
 // an empty folder, except the "overwrite" run, which replaces the files of
 // the previous run. The callback run decodes the same files without
 // writing, for comparison.
@@ -424,7 +424,7 @@ void BenchZipFolder(const std::vector<uint8_t>& corpus) {
   std::filesystem::remove_all(dir);
 }
 
-// CAB folders (docs/performance/decoders.md): one folder decodes on one
+// CAB folders: one folder decodes on one
 // thread, so this is the single-thread speed of each method. Output is
 // measured in bytes of the matched files. The test writer compresses less
 // well than makecab, so real LZX CABs decode somewhat faster per output
@@ -477,7 +477,7 @@ void BenchCab(const std::vector<uint8_t>& corpus) {
   }
 }
 
-// Nested kinds (docs/features/nested-archives.md): 24 MB of matched files
+// Nested kinds: 24 MB of matched files
 // inside an inner archive. ZipWithCab: an LZX CAB stored in, or deflated
 // in, a ZIP. CabWithZip: a ZIP of deflated files in an MSZIP CAB folder,
 // streamed or decoded into memory first.
@@ -547,7 +547,7 @@ void BenchNested(const std::vector<uint8_t>& corpus) {
 }
 
 // Many small archives, read with pread and with memory maps (1000 ZIPs
-// of 8 files; items are files). See docs/performance/io.md.
+// of 8 files; items are files).
 void BenchSmallZips(const std::vector<uint8_t>& corpus) {
   constexpr int kZips = 1000;
   const std::filesystem::path dir =

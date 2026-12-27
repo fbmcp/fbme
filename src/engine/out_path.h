@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Output paths for folder mode (docs/features/output-modes.md).
+// Output paths for folder mode.
 //
 // An archive decides the names of the files fbme writes, so every name is
 // checked before it touches the disk: a ".." component or (on Windows) a

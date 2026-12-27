@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Takes one file's decoded bytes and hands them on
-// (docs/features/output-modes.md).
+//.
 //
 // A decoder pushes the file's bytes in order, in pieces of any size. The
 // sink re-cuts them into chunks (one chunk in whole-file mode), keeps a

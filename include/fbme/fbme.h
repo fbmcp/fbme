@@ -278,7 +278,7 @@ class CancelToken {
   std::shared_ptr<std::atomic<bool>> flag_;
 };
 
-// How archive files are read (docs/performance/io.md).
+// How archive files are read.
 enum class IoMode : uint8_t {
   kAuto,  // Plain reads; memory-map big archives on local disks.
   kRead,  // Always plain reads.

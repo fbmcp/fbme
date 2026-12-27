@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Compiler hints and small helpers used by hot code (see
-// docs/performance/decoders.md). These are allowed exceptions to the
+// Compiler hints and small helpers used by hot code. These are allowed exceptions to the
 // Google style guide.
 
 #ifndef FBME_SRC_CORE_COMPILER_H_

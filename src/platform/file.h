@@ -6,7 +6,7 @@
 // Plain positioned reads (pread / ReadFile) are the default because they
 // return clean errors when a drive disappears. Memory maps are offered for
 // large archives on local volumes, where zero-copy pays off
-// (docs/performance/io.md).
+//.
 
 #ifndef FBME_SRC_PLATFORM_FILE_H_
 #define FBME_SRC_PLATFORM_FILE_H_

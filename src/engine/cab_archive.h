@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// One CAB input (docs/features/archive-formats.md): directory, matching
+// One CAB input: directory, matching
 // and records with locations, then (in callback and folder mode) one
 // decoding job per folder that holds a match.
 //

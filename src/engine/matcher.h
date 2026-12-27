@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Folder + pattern matcher, compiled once per request
-// (docs/features/matching.md).
+//.
 //
 // Matches(path) runs on raw entry names while the archive directory is
 // walked, cheapest checks first:

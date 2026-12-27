@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Per-job working memory, reused across jobs and requests
-// (docs/performance/memory.md).
+//.
 //
 // A job (decoding one group of files) leases a Scratch: a scratch arena
 // for its buffers plus decoder state. The arena is used like a stack and

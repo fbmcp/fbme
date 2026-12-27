@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// CAB structure parsing (docs/features/archive-formats.md): the header,
+// CAB structure parsing: the header,
 // the folder table, the file table, data block headers and the block
 // checksum. Nothing here decompresses data.
 //

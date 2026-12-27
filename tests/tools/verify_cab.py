@@ -1,8 +1,7 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
-"""Independent check of fbme's CAB decoding against cabextract
-(docs/testing.md).
+"""Independent check of fbme's CAB decoding against cabextract.
 
 cabextract uses libmspack, a separate decoder of MSZIP and LZX. For each
 CAB, both tools extract every file, and the two trees must be identical.
