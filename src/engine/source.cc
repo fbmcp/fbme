@@ -8,8 +8,6 @@
 #include <filesystem>
 #include <system_error>
 
-#include "src/platform/guarded.h"
-
 namespace fbme::internal {
 
 namespace {
@@ -59,9 +57,7 @@ Result<Source> Source::Open(const ArchiveInput& input, const IoOptions& io) {
       source.map_ = std::move(map).value();
       source.map_.Advise(MappedFile::Access::kRandom);
       source.memory_ = {source.map_.data(), source.map_.size()};
-#if !defined(_WIN32)
       source.has_view_ = true;
-#endif
     }
   }
   return source;
@@ -104,13 +100,7 @@ Status Source::Read(uint64_t offset, std::span<uint8_t> buffer) const {
     return Status::Ok();
   }
   if (!memory_.empty()) {
-    if (is_mapped()) {
-      if (!GuardedCopy(buffer.data(), memory_.data() + offset, buffer.size())) {
-        return Status(StatusCode::kIo);
-      }
-    } else {
-      std::memcpy(buffer.data(), memory_.data() + offset, buffer.size());
-    }
+    std::memcpy(buffer.data(), memory_.data() + offset, buffer.size());
     return Status::Ok();
   }
   return file_.ReadExactAt(offset, buffer);

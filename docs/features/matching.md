@@ -33,7 +33,7 @@ Implemented in `src/engine/glob.h` and `src/engine/glob.cc`:
 - `?`: matches any single character (stops at `'/'` in path mode).
 - `[abc]`, `[a-z]`, `[!a]`, `[^a]`: character classes and negated classes.
 - `**` (path mode only): crosses folder boundaries; `"**/"` also matches zero folders.
-- No escape character: `'\\'` is treated as a path separator equal to `'/'` for Windows compatibility.
+- No escape character: `'\\'` is treated as a path separator equal to `'/'`.
 
 ## Encoding Optimization
 

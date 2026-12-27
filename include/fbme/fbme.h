@@ -194,7 +194,7 @@ enum class FolderLayout : uint8_t {
 };
 
 // What happens when an output path is already taken. Paths are compared
-// ignoring ASCII case, as on the default macOS and Windows file systems.
+// ignoring ASCII case, as on the default macOS file system.
 //
 // A file that is not written gets status kAlreadyExists with detail:
 //   0  a file or folder with that name is already on disk;
@@ -215,8 +215,8 @@ struct FolderOptions {
   Overwrite overwrite = Overwrite::kOverwrite;
   // Set each file's modification time from the archive.
   bool keep_timestamps = true;
-  // Set permission bits (Unix creators) or the read-only, hidden and system
-  // attributes (Windows). Setuid, setgid and sticky bits are never set.
+  // Set permission bits (Unix creators) or the DOS read-only bit (other
+  // creators). Setuid, setgid and sticky bits are never set.
   bool keep_attributes = true;
   // Flush each file to the disk before it is reported done. Slow.
   bool durable = false;

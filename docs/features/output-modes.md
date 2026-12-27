@@ -51,11 +51,11 @@ Options (`FolderOptions`):
   - `kRename`: write as `name (1).ext`, `name (2).ext`, ....
   - `kAlreadyExists` detail values: `0` (already on disk; `disk_path` names the existing file), `1` (earlier file in the same request claimed the path), `2` (a file blocks a required directory).
 - `keep_timestamps` (default `true`): restores file modification time from archive metadata.
-- `keep_attributes` (default `true`): restores Unix mode bits (never setting setuid, setgid, or sticky bits) or Windows read-only/hidden/system attributes.
+- `keep_attributes` (default `true`): restores Unix mode bits (never setting setuid, setgid, or sticky bits) or, for entries without Unix mode bits, the DOS read-only attribute.
 - `durable` (default `false`): flushes each file to disk before reporting completion.
 - `verify_crc` (default `true`): verifies ZIP CRC-32 / CAB block checksums before finalizing.
 
-Internal chunk size for folder writes is `4 MB` (`kFolderChunk`). On Windows, `OutputTree::Drain()` waits for background file closes before `Extract()` returns.
+Internal chunk size for folder writes is `4 MB` (`kFolderChunk`).
 
 ## Manifest and Export
 

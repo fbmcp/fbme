@@ -24,8 +24,6 @@ thread_local int current_worker_index = 0;
 FBME_ALWAYS_INLINE void CpuRelax() {
 #if defined(FBME_ARCH_X64)
   _mm_pause();
-#elif defined(FBME_ARCH_ARM64) && defined(_MSC_VER)
-  __yield();
 #elif defined(FBME_ARCH_ARM64)
   __asm__ __volatile__("yield");
 #else

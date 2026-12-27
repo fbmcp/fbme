@@ -12,10 +12,10 @@
 
 namespace fbme::internal {
 
-// The OS page size (16 KB on Apple Silicon, 4 KB on Windows x64).
+// The OS page size (16 KB on Apple Silicon, usually 4 KB on Linux).
 size_t PageSize();
 
-// Granularity of reservations (64 KB on Windows, the page size elsewhere).
+// Granularity of reservations: the page size.
 size_t ReserveGranularity();
 
 // Reserves `size` bytes of address space with no access. Returns nullptr on

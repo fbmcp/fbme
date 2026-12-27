@@ -42,12 +42,11 @@ class Source {
   const std::string& name() const { return name_; }
 
   // Reads exactly buffer.size() bytes at `offset`; kTruncated if the input
-  // is too short, kIo if the OS (or a mapped page) fails.
+  // is too short, kIo if the OS fails.
   Status Read(uint64_t offset, std::span<uint8_t> buffer) const;
 
   // A direct view of the bytes, no copy, or an empty span when there is no
-  // safe view: files read with pread, and on Windows mapped files too, as
-  // their pages may only be touched through guarded copies.
+  // view: files read with pread.
   std::span<const uint8_t> View(uint64_t offset, uint64_t length) const;
   bool has_view() const {
     return parent_ != nullptr ? parent_->has_view() : (has_view_ || size_ == 0);
@@ -64,7 +63,7 @@ class Source {
   std::span<const uint8_t> memory_;  // Client memory or the mapping.
   const Source* parent_ = nullptr;   // Set for slices.
   uint64_t base_ = 0;                // Offset of a slice in its parent.
-  uint64_t window_ = 0;              // Offset of memory_ (windows only).
+  uint64_t window_ = 0;              // Offset of memory_ (is_window_ only).
   bool is_window_ = false;
   bool has_view_ = false;
   uint64_t size_ = 0;

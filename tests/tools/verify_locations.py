@@ -15,6 +15,7 @@ and its own folder/extension rules, runs fbme (through the helper), then:
 
 Usage: python3 -I verify_locations.py <helper> <work_dir> <zip>...
 """
+
 import json
 import os
 import shutil
@@ -41,13 +42,13 @@ def expected(zip_path, folder, recursive, exts):
             name = info.filename.replace("\\", "/").lstrip("/")
             if name.endswith("/") or not name.lower().startswith(prefix):
                 continue
-            rest = name[len(prefix):]
+            rest = name[len(prefix) :]
             if not rest or (not recursive and "/" in rest):
                 continue
             base = rest.rsplit("/", 1)[-1]
             if exts and not any(
-                    len(base) > len(e) and base.lower().endswith(e.lower())
-                    for e in exts):
+                len(base) > len(e) and base.lower().endswith(e.lower()) for e in exts
+            ):
                 continue
             out[name] = info
     return out
@@ -57,10 +58,19 @@ def check(helper, work, zip_path):
     data = open(zip_path, "rb").read()
     failures = 0
     for i, (folder, recursive, exts) in enumerate(QUERIES):
-        out_json = os.path.join(work, "m%d.json" % i)
-        subprocess.run([helper, "locate", out_json, folder,
-                        "1" if recursive else "0", ",".join(exts), zip_path],
-                       check=True)
+        out_json = os.path.join(work, f"m{i}.json")
+        subprocess.run(
+            [
+                helper,
+                "locate",
+                out_json,
+                folder,
+                "1" if recursive else "0",
+                ",".join(exts),
+                zip_path,
+            ],
+            check=True,
+        )
         records = json.load(open(out_json))["records"]
         want = expected(zip_path, folder, recursive, exts)
         got = {r["path"]: r for r in records if r["type"] == "file"}
@@ -72,8 +82,8 @@ def check(helper, work, zip_path):
             continue
         for path, r in got.items():
             info = want[path]
-            (offset, length), = r["location"]["ranges"]
-            raw = data[offset:offset + length]
+            ((offset, length),) = r["location"]["ranges"]
+            raw = data[offset : offset + length]
             if r["method"] == "stored":
                 body = raw
                 if r["location"]["directly_readable"] is not True:
@@ -92,19 +102,20 @@ def check(helper, work, zip_path):
                 print("BAD BYTES", zip_path, path)
                 failures += 1
         for mode in ("whole", "chunked"):
-            failures += check_callback(helper, work, zip_path, i, mode,
-                                       folder, recursive, exts, want)
-        failures += check_folder(helper, work, zip_path, i, folder, recursive,
-                                 exts, want)
+            failures += check_callback(
+                helper, work, zip_path, i, mode, folder, recursive, exts, want
+            )
+        failures += check_folder(helper, work, zip_path, i, folder, recursive, exts, want)
     return failures
 
 
 def check_folder(helper, work, zip_path, i, folder, recursive, exts, want):
-    out_dir = os.path.join(work, "folder%d_%s" % (i, os.path.basename(zip_path)))
+    out_dir = os.path.join(work, f"folder{i}_{os.path.basename(zip_path)}")
     shutil.rmtree(out_dir, ignore_errors=True)
-    subprocess.run([helper, "folder", out_dir, folder,
-                    "1" if recursive else "0", ",".join(exts), zip_path],
-                   check=True)
+    subprocess.run(
+        [helper, "folder", out_dir, folder, "1" if recursive else "0", ",".join(exts), zip_path],
+        check=True,
+    )
     records = json.load(open(os.path.join(out_dir, "manifest.json")))
     got = {r["path"]: r for r in records["records"] if r["type"] == "file"}
     if set(got) != set(want):
@@ -124,7 +135,7 @@ def check_folder(helper, work, zip_path, i, folder, recursive, exts, want):
                 continue
             disk = os.path.realpath(r["disk_path"])
             rel = os.path.relpath(disk, files_dir).replace(os.sep, "/")
-            if rel != stem + "/" + path[len(prefix):]:
+            if rel != stem + "/" + path[len(prefix) :]:
                 print("FOLDER WRONG PLACE", zip_path, path, rel)
                 failures += 1
             written.add(disk)
@@ -140,13 +151,13 @@ def check_folder(helper, work, zip_path, i, folder, recursive, exts, want):
     return failures
 
 
-def check_callback(helper, work, zip_path, i, mode, folder, recursive, exts,
-                   want):
-    out_dir = os.path.join(work, "%s%d_%s" % (mode, i,
-                                              os.path.basename(zip_path)))
+def check_callback(helper, work, zip_path, i, mode, folder, recursive, exts, want):
+    out_dir = os.path.join(work, f"{mode}{i}_{os.path.basename(zip_path)}")
     shutil.rmtree(out_dir, ignore_errors=True)
-    subprocess.run([helper, mode, out_dir, folder, "1" if recursive else "0",
-                    ",".join(exts), zip_path], check=True)
+    subprocess.run(
+        [helper, mode, out_dir, folder, "1" if recursive else "0", ",".join(exts), zip_path],
+        check=True,
+    )
     records = json.load(open(os.path.join(out_dir, "manifest.json")))
     got = {r["path"]: r for r in records["records"] if r["type"] == "file"}
     failures = 0
@@ -171,8 +182,7 @@ def main():
     helper, work = sys.argv[1], sys.argv[2]
     os.makedirs(work, exist_ok=True)
     failures = sum(check(helper, work, z) for z in sys.argv[3:])
-    print("verify_locations: %d archive(s), %d failure(s)" %
-          (len(sys.argv) - 3, failures))
+    print(f"verify_locations: {len(sys.argv) - 3} archive(s), {failures} failure(s)")
     sys.exit(1 if failures else 0)
 
 

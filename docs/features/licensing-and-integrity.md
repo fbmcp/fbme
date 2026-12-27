@@ -28,9 +28,9 @@ Implemented in `src/license/license.cc` and `src/license/ed25519_verify.cc`:
 4. `FBME_LICENSE_FILE` environment variable (file path)
 5. Standard `fbme.lic` file paths:
    - `./fbme.lic` (current working directory)
-   - Directory containing the loaded `libfbme` shared library (`dladdr` on POSIX, `GetModuleHandleExW` on Windows)
+   - Directory containing the loaded `libfbme` shared library (`dladdr`)
    - Executable directory on macOS (`_NSGetExecutablePath`)
-   - `/etc/fbm/fbme.lic` on POSIX, or `%ProgramData%\fbm\fbme.lic` on Windows
+   - `/etc/fbm/fbme.lic`
 
 ## License States and Clock-Skew Checks
 

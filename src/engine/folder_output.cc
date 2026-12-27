@@ -64,7 +64,7 @@ void NameArchiveDirs(FolderState& folder,
   folder.archive_dirs.clear();
   folder.archive_dirs.reserve(inputs.size());
   for (const ArchiveInput& input : inputs) {
-    const std::string base = ArchiveFolderName(input.path, kWindowsPathRules);
+    const std::string base = ArchiveFolderName(input.path);
     std::string name = base;
     for (int n = 1; !taken.insert(PathKey(name)).second; ++n) {
       name = NumberedName(base, n);
@@ -90,7 +90,7 @@ void ClaimOutputPath(FolderState& folder, const Matcher& matcher,
       options.layout == FolderLayout::kFlat
           ? r.name
           : PathBelowFolder(r.path, matcher.folder());
-  if (!CleanOutputPath(source, kWindowsPathRules, clean)) {
+  if (!CleanOutputPath(source, clean)) {
     r.status = Status(StatusCode::kPathRejected);
     return;
   }

@@ -37,12 +37,7 @@ namespace {
 // Keeps the optimiser from deleting benchmark work.
 template <typename T>
 void DoNotOptimize(const T& value) {
-#if defined(_MSC_VER) && !defined(__clang__)
-  static volatile T sink;
-  sink = value;
-#else
   asm volatile("" : : "r,m"(value) : "memory");
-#endif
 }
 
 // Runs `fn` `runs` times and returns the median time in seconds.

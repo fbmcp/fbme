@@ -23,26 +23,19 @@ foreach(target fbme_libdeflate fbme_libdeflate_compress)
   set_target_properties(${target} PROPERTIES
     C_VISIBILITY_PRESET hidden
     POSITION_INDEPENDENT_CODE ON)
-  if(MSVC)
-    target_compile_options(${target} PRIVATE /W0
-      $<$<CONFIG:Release,RelWithDebInfo>:/O2>)
-    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
-  else()
-    target_compile_options(${target} PRIVATE -w
-      $<$<CONFIG:Release,RelWithDebInfo>:-O2>)
-  endif()
+  target_compile_options(${target} PRIVATE -w
+    $<$<CONFIG:Release,RelWithDebInfo>:-O2>)
   fbme_set_ipo(${target})
 endforeach()
 
 # libdeflate marks its API with default visibility. Inside libfbme those
 # symbols must stay private, or they could clash with a copy of libdeflate
-# the client links itself. On Windows nothing is exported unless
-# LIBDEFLATE_DLL is set, so only the other platforms need this.
+# the client links itself.
 function(fbme_hide_libdeflate_symbols target)
   if(APPLE)
     target_link_options(${target} PRIVATE
       "LINKER:-unexported_symbol,_libdeflate_*")
-  elseif(NOT WIN32)
+  else()
     set(script ${PROJECT_BINARY_DIR}/fbme_exports.map)
     file(WRITE ${script} "{ global: *fbme*; local: *; };\n")
     target_link_options(${target} PRIVATE "LINKER:--version-script=${script}")

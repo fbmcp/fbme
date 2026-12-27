@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Compiler hints and small helpers used by hot code. These are allowed exceptions to the
-// Google style guide.
+// Compiler hints and small helpers used by hot code. These are allowed
+// exceptions to the Google style guide.
 
 #ifndef FBME_SRC_CORE_COMPILER_H_
 #define FBME_SRC_CORE_COMPILER_H_
@@ -11,22 +11,12 @@
 #include <cstdint>
 #include <cstring>
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#include <intrin.h>
-#define FBME_ALWAYS_INLINE __forceinline
-#define FBME_ALWAYS_INLINE_LAMBDA
-#define FBME_NOINLINE __declspec(noinline)
-#define FBME_LIKELY(x) (x)
-#define FBME_UNLIKELY(x) (x)
-#define FBME_RESTRICT __restrict
-#else
 #define FBME_ALWAYS_INLINE inline __attribute__((always_inline))
 #define FBME_ALWAYS_INLINE_LAMBDA __attribute__((always_inline))
 #define FBME_NOINLINE __attribute__((noinline))
 #define FBME_LIKELY(x) __builtin_expect(!!(x), 1)
 #define FBME_UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define FBME_RESTRICT __restrict__
-#endif
 
 #if defined(__aarch64__) || defined(_M_ARM64)
 #define FBME_ARCH_ARM64 1

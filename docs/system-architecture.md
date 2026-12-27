@@ -19,7 +19,7 @@ Layer 1: [ fbme ]  fbmp  fbma  fbmq  fbmdr   (Native C/C++ shared libraries)
 `fbmcp-w` is a .NET 10 NativeAOT ingestion and workflow execution agent (`fbmcp`). It loads `fbme` through the `Fbmcp.Native` project (`fbmcp-w/src/Fbmcp.Native`):
 
 1. **C# binding reference**: `Fbmcp.Native.csproj` directly references `$(FbmcpSrc)/fbme/bindings/csharp/Fbme/Fbme.csproj`.
-2. **Startup loading**: `NativeLibraries.Initialize` (`Fbmcp.Native/NativeLibraries.cs`) loads `libfbme` (`libfbme.so`, `libfbme.dylib`, or `fbme.dll`) from `runtimes/<rid>/native/` or an explicit configured path, then sets `FBME_LIBRARY` so `Fbme.FbmeLibrary`'s `DllImportResolver` binds to the exact same handle.
+2. **Startup loading**: `NativeLibraries.Initialize` (`Fbmcp.Native/NativeLibraries.cs`) loads `libfbme` (`libfbme.so` or `libfbme.dylib`) from `runtimes/<rid>/native/` or an explicit configured path, then sets `FBME_LIBRARY` so `Fbme.FbmeLibrary`'s `DllImportResolver` binds to the exact same handle.
 3. **Version verification**: `Fbmcp.Native` embeds `versions.json` recorded at native build time and compares it against `fbme_version()`. A mismatch fails startup.
 4. **Runtime attestation**: `Fbmcp.Native.csproj` passes `fbme/src/license/pubkeys.generated.h` as an `AdditionalFiles` input to `Fbmcp.Config.Integrity.Generators`. At startup, `NativeLibraries.Initialize` generates a 32-byte random nonce, calls `fbme_attest(nonce, out_mac)`, and verifies the returned SHA-512 MAC against the compiled-in public key and library version.
 5. **Pipeline usage**: `fbmcp-w` workflows use `fbme` to scan ZIP/CAB archives (including nested archives), filter matched entries, and extract or stream bytes into `fbmp` (log/text parser) and `fbmdr` (rule/report engine) before pushing ingest segments over HTTP(S) to `fbmcp-c`.
@@ -35,7 +35,7 @@ Layer 1: [ fbme ]  fbmp  fbma  fbmq  fbmdr   (Native C/C++ shared libraries)
 ## Licensing and Integrity via `fbmcp-l`
 
 - `fbmcp-l` (`Fbmcp.LicenseTool`) manages the Ed25519 keypairs, generates `src/license/pubkeys.generated.h`, and issues signed `FBM1` license files (`fbme.lic`).
-- At runtime, `fbme` checks explicit `ContextOptions` (`license_text` / `license_path`), then `FBME_LICENSE`, then `FBME_LICENSE_FILE`, then standard `fbme.lic` paths (current working directory, directory next to `libfbme`, executable directory on macOS, `/etc/fbm/fbme.lic` on POSIX, or `%ProgramData%\fbm\fbme.lic` on Windows).
+- At runtime, `fbme` checks explicit `ContextOptions` (`license_text` / `license_path`), then `FBME_LICENSE`, then `FBME_LICENSE_FILE`, then standard `fbme.lic` paths (current working directory, directory next to `libfbme`, executable directory on macOS, `/etc/fbm/fbme.lic`).
 - Release packages can be signed and verified with `scripts/sign-manifest.mjs` and `scripts/verify-manifest.mjs`, which produce and validate Ed25519-signed `FBMINT1` `integrity.json` manifests over SHA-512 file digests.
 
 ## Packaging in `fbmcp-docker`

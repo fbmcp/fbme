@@ -3,10 +3,9 @@
 
 // Read-only access to archive files: positioned reads and memory maps.
 //
-// Plain positioned reads (pread / ReadFile) are the default because they
+// Plain positioned reads (pread) are the default because they
 // return clean errors when a drive disappears. Memory maps are offered for
-// large archives on local volumes, where zero-copy pays off
-//.
+// large archives on local volumes, where zero-copy pays off.
 
 #ifndef FBME_SRC_PLATFORM_FILE_H_
 #define FBME_SRC_PLATFORM_FILE_H_
@@ -47,18 +46,10 @@ class File {
 
   bool is_open() const;
 
-#if defined(_WIN32)
-  void* native_handle() const { return handle_; }
-#else
   int native_handle() const { return fd_; }
-#endif
 
  private:
-#if defined(_WIN32)
-  void* handle_ = nullptr;  // HANDLE; nullptr when closed.
-#else
   int fd_ = -1;
-#endif
   uint64_t size_ = 0;
   bool is_local_ = true;
 };
@@ -92,9 +83,6 @@ class MappedFile {
 
   const uint8_t* data_ = nullptr;
   size_t size_ = 0;
-#if defined(_WIN32)
-  void* mapping_ = nullptr;  // HANDLE of the file mapping object.
-#endif
 };
 
 // Creates or replaces the file at `utf8_path` with `data`.

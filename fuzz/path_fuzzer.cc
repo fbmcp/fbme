@@ -31,9 +31,9 @@ using fbme::internal::FoldAscii;
 
 bool Separator(char c) { return c == '/' || c == '\\'; }
 
-void CheckCleanPath(std::string_view path, bool windows_rules) {
+void CheckCleanPath(std::string_view path) {
   std::string out;
-  if (!fbme::internal::CleanOutputPath(path, windows_rules, out)) return;
+  if (!fbme::internal::CleanOutputPath(path, out)) return;
   if (out.empty() || out.front() == '/' || out.back() == '/') std::abort();
   size_t start = 0;
   while (start <= out.size()) {
@@ -44,15 +44,13 @@ void CheckCleanPath(std::string_view path, bool windows_rules) {
         part.size() > fbme::internal::kMaxComponentBytes ||
         part.find_first_of(std::string_view("\\\0", 2)) !=
             std::string_view::npos ||
-        (windows_rules && part.find(':') != std::string_view::npos) ||
-        !fbme::internal::IsSafeComponent(part, windows_rules)) {
+        !fbme::internal::IsSafeComponent(part)) {
       std::abort();
     }
     start = end + 1;
   }
   std::string again;
-  if (!fbme::internal::CleanOutputPath(out, windows_rules, again) ||
-      again != out) {
+  if (!fbme::internal::CleanOutputPath(out, again) || again != out) {
     std::abort();
   }
 }
@@ -118,12 +116,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const std::string_view text(reinterpret_cast<const char*>(data + 1),
                               size - 1);
 
-  CheckCleanPath(text, false);
-  CheckCleanPath(text, true);
-  for (bool windows_rules : {false, true}) {
-    const std::string folder =
-        fbme::internal::ArchiveFolderName(text, windows_rules);
-    if (!fbme::internal::IsSafeComponent(folder, windows_rules)) std::abort();
+  CheckCleanPath(text);
+  if (!fbme::internal::IsSafeComponent(
+          fbme::internal::ArchiveFolderName(text))) {
+    std::abort();
   }
   if (fbme::internal::PathKey(text).size() != text.size()) std::abort();
   (void)fbme::internal::NumberedName(text.substr(0, 300), 7);

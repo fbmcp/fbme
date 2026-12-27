@@ -483,7 +483,7 @@ void NestedWindow::RunBatch(size_t begin, size_t end) {
       const Candidate& c = batch[i];
       prefixes[i] = state_.folder->archive_dirs[first_input_ + c.outer];
       prefixes[i] += '/';
-      prefixes[i] += CleanOutputPath(RecordOf(c).path, kWindowsPathRules, clean)
+      prefixes[i] += CleanOutputPath(RecordOf(c).path, clean)
                          ? clean
                          : std::string("archive");
     }

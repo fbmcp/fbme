@@ -113,8 +113,6 @@ void OutputTree::Remove(std::string_view rel) const {
   unlinkat(fd_, path.c_str(), 0);
 }
 
-void OutputTree::Drain() const {}
-
 Result<OutFile> OutFile::Create(const OutputTree& tree, std::string_view rel,
                                 Mode mode) {
   const int dir = tree.native_handle();

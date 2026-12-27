@@ -27,11 +27,10 @@ When `max_cpu_percent` is below `100` (`src/core/caps.cc`, `src/platform/cpu_gov
 
 Implemented in `src/engine/source.cc` and `src/formats/zip.cc`:
 
-- `IoMode::kAuto` (default): memory-maps local files whose size is `>= map_threshold` (default `16 MB`) with random-access advice; uses positioned reads (`pread` / `ReadFile`) for smaller or non-local files. Falls back to positioned reads if mapping fails.
+- `IoMode::kAuto` (default): memory-maps local files whose size is `>= map_threshold` (default `16 MB`) with random-access advice; uses positioned reads (`pread`) for smaller or non-local files. Falls back to positioned reads if mapping fails.
 - `IoMode::kRead`: always uses positioned reads.
 - `IoMode::kMap`: memory-maps every non-empty local file regardless of size.
 - `coalesce_gap` (default `64 KB`): merges nearby ZIP local header reads whose gap is at most `coalesce_gap`.
-- On Windows, mapped reads always copy through SEH-guarded `GuardedCopy` (`src/platform/guarded_win.c`) so I/O faults return `StatusCode::kIo` instead of crashing.
 
 ## Safety Limits (`Limits`)
 
@@ -48,7 +47,7 @@ Checked against actual archive data:
 
 Additional structural defenses:
 - **Overlapping ZIP ranges (`FlagOverlaps`)**: detects overlapping compressed byte ranges across matched ZIP entries and marks the later overlapping entry `StatusCode::kLimitExceeded` (detail `1`).
-- **Path traversal & reserved names (`src/engine/out_path.cc`)**: `CleanOutputPath` and `IsSafeComponent` reject `.`, `..`, empty components, components over `kMaxComponentBytes`, embedded NUL/`/`/`\`, ASCII control characters `< 0x20`, Windows forbidden characters (`<>:"|?*`), trailing dots/spaces, and Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0–9`, `LPT0–9`, including superscript digits `¹²³`).
+- **Path traversal (`src/engine/out_path.cc`)**: `CleanOutputPath` and `IsSafeComponent` reject `.`, `..`, empty components, components over `kMaxComponentBytes`, embedded NUL/`/`/`\`.
 
 ## Cancellation (`CancelToken`)
 

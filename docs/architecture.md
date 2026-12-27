@@ -12,7 +12,7 @@ src/engine/            Orchestration: Context, Extract, FormatRegistry, Matcher,
 src/formats/           Pure binary structure parsers (detect, zip, cab) — no decompression
 src/codecs/            Decompressors (libdeflate wrapper, Inflater, LzxDecoder) and CRC-32
 src/core/              Arena, bit readers, caps, scratch_plan, slot_ring, status, text
-src/platform/          OS abstractions: file I/O, mmap, guarded copy, virtual memory,
+src/platform/          OS abstractions: file I/O, mmap, virtual memory,
                        CPU topology, ThreadPool, CpuGovernor, FairSemaphore
 src/license/           Ed25519 FBM1 license verification, discovery, and runtime attestation
 third_party/libdeflate Vendored libdeflate v1.26 (decompress + CRC-32 linked into libfbme)
@@ -61,9 +61,8 @@ The engine interacts with archive formats through `internal::ArchiveFormat` (`sr
   - `FairSemaphore` (`src/platform/fair_semaphore.h`): FIFO ticket semaphore enforcing `max_open_archives`, `max_active_archives`, and `max_inner_archives` across all concurrent requests on a `Context`.
 - **Archive `Source` I/O** (`src/engine/source.h`, `src/engine/source.cc`):
   - Supports disk files, client memory spans, zero-copy `Slice` views (for stored inner archives), and `Window` views (for streamed inner ZIP tails).
-  - `IoMode::kAuto` memory-maps local files >= `map_threshold` (default 16 MB) and uses positioned reads (`pread` / `ReadFile`) otherwise.
+  - `IoMode::kAuto` memory-maps local files >= `map_threshold` (default 16 MB) and uses positioned reads (`pread`) otherwise.
   - Coalesces nearby local header reads within `coalesce_gap` (default 64 KB) and groups nearby ZIP data reads up to 4 MB (`kMaxGroupBytes`).
-  - On Windows, mapped file reads always copy through `GuardedCopy` (`src/platform/guarded_win.c`) using SEH to convert `EXCEPTION_IN_PAGE_ERROR` into `StatusCode::kIo`.
 
 ## Safety Limits and Defenses
 
@@ -75,13 +74,13 @@ The engine interacts with archive formats through `internal::ArchiveFormat` (`sr
   - `FlagOverlaps` (`src/engine/zip_archive.cc`): sorts ZIP entry byte ranges and rejects overlapping ranges with `kLimitExceeded` (detail `1`).
   - `max_whole_file` and `max_inner_archive` bound single-buffer memory usage.
 - **Output path sanitization** (`src/engine/out_path.cc`):
-  - Rejects empty components, `.`, `..`, components > `kMaxComponentBytes`, embedded NUL/`/`/`\`, control characters `< 0x20`, Windows forbidden characters (`<>:"|?*`), trailing dots/spaces, and Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM0–9`, `LPT0–9`, including superscript digits `¹²³`).
+  - Rejects empty components, `.`, `..`, components > `kMaxComponentBytes`, embedded NUL/`/`/`\`.
   - `Output::ToFolder` never sets setuid, setgid, or sticky permission bits, deletes partially written files on failure, and resolves case-insensitive collisions deterministically via `FolderState::claims`.
 
 ## Licensing and Integrity
 
 - `src/license/license.cc` verifies `FBM1.<base64url-json>.<base64url-ed25519-sig>` tokens against XOR-masked compiled-in production Ed25519 keys (`src/license/pubkeys.generated.h`) with `FBME_BUILD_EPOCH` as a clock-skew floor.
-- `license.cc` and `ed25519_verify.cc` are compiled with `FBME_OBFUSCATE_FLAGS` (`-O3 -fomit-frame-pointer -ffunction-sections -fdata-sections` plus `-fno-semantic-interposition` on Linux; `/Oi /Ob1` on MSVC).
+- `license.cc` and `ed25519_verify.cc` are compiled with `FBME_OBFUSCATE_FLAGS` (`-O3 -fomit-frame-pointer -ffunction-sections -fdata-sections` plus `-fno-semantic-interposition` on Linux).
 - `fbme_attest` (`src/license/license.cc`) runs an Ed25519 self-test (valid and tampered vectors) and returns a SHA-512 MAC over `"FBMATTEST1|fbme|<version>|<nonce>|<pubkey>"`.
 
 ## C ABI and Bindings
@@ -92,11 +91,10 @@ The engine interacts with archive formats through `internal::ArchiveFormat` (`sr
 
 ## Build, Hardening, PGO, and Fuzzing
 
-- **Targets** (`CMakeLists.txt`): `fbme_objects` compiled once and linked into `fbme` (static, `fbme_static` on Windows) and `fbme_shared` (`libfbme.so` / `libfbme.dylib` / `fbme.dll`, version `4.0.0`, SOVERSION `4`).
+- **Targets** (`CMakeLists.txt`): `fbme_objects` compiled once and linked into `fbme` (static) and `fbme_shared` (`libfbme.so` / `libfbme.dylib`, version `4.0.0`, SOVERSION `4`).
 - **No exceptions / no RTTI**: enforced on library targets via `cmake/FbmeFlags.cmake`.
 - **Exploit mitigations** (`cmake/FbmeHardening.cmake`, `FBME_HARDEN=ON` by default, disabled in sanitizer/fuzzer builds):
-  - POSIX: `-fstack-protector-strong`, `-fstack-clash-protection` (when supported); on Linux additionally `-D_FORTIFY_SOURCE=2` (non-Debug), `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack`.
-  - MSVC: `/GS /guard:cf` and `/guard:cf /DYNAMICBASE /NXCOMPAT`.
+  - `-fstack-protector-strong`, `-fstack-clash-protection` (when supported); on Linux additionally `-D_FORTIFY_SOURCE=2` (non-Debug), `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack`.
 - **LTO & stripping**: IPO enabled in `Release` / `RelWithDebInfo` when `FBME_LTO=ON` and sanitizers are off; Release link flags strip symbols and dead-strip sections.
 - **PGO** (`cmake/Pgo.cmake`): `pgo-gen` instruments both `fbme` and vendored `libdeflate`, `pgo-train` runs `fbme_bench` and merges profiles (`llvm-profdata`), and `pgo-use` rebuilds with the merged profile.
 - **Fuzzing** (`fuzz/CMakeLists.txt`): 5 libFuzzer targets (`fbme_cab_fuzzer`, `fbme_inflate_fuzzer`, `fbme_lzx_fuzzer`, `fbme_path_fuzzer`, `fbme_zip_fuzzer`) plus `fbme_make_seeds`.

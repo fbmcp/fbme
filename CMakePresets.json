@@ -9,45 +9,39 @@
       "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
     },
     {
-      "name": "unix",
-      "hidden": true,
-      "inherits": "base",
-      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-    {
       "name": "release",
       "displayName": "Release (-O3, LTO)",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
       "name": "relwithdebinfo",
       "displayName": "Release with debug info",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
     },
     {
       "name": "debug",
       "displayName": "Debug",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "asan",
       "displayName": "AddressSanitizer + UndefinedBehaviorSanitizer",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "FBME_SANITIZE": "address" }
     },
     {
       "name": "tsan",
       "displayName": "ThreadSanitizer",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "FBME_SANITIZE": "thread" }
     },
     {
       "name": "fuzz",
       "displayName": "libFuzzer + AddressSanitizer",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "FBME_SANITIZE": "address",
@@ -60,7 +54,7 @@
     {
       "name": "pgo-gen",
       "displayName": "Release, instrumented for PGO (build target pgo-train)",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "FBME_PGO": "generate",
@@ -70,32 +64,12 @@
     {
       "name": "pgo-use",
       "displayName": "Release, optimised with the pgo-gen profile",
-      "inherits": "unix",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "FBME_PGO": "use",
         "FBME_PGO_PROFILE": "${sourceDir}/build/pgo-gen/fbme.profdata"
       }
-    },
-    {
-      "name": "windows",
-      "hidden": true,
-      "inherits": "base",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
-    },
-    {
-      "name": "windows-msvc",
-      "displayName": "Windows x64, MSVC",
-      "inherits": "windows",
-      "generator": "Visual Studio 17 2022"
-    },
-    {
-      "name": "windows-clang-cl",
-      "displayName": "Windows x64, clang-cl",
-      "inherits": "windows",
-      "generator": "Visual Studio 17 2022",
-      "toolset": "ClangCL"
     }
   ],
   "buildPresets": [
@@ -106,17 +80,13 @@
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "fuzz", "configurePreset": "fuzz" },
     { "name": "pgo-gen", "configurePreset": "pgo-gen" },
-    { "name": "pgo-use", "configurePreset": "pgo-use" },
-    { "name": "windows-msvc", "configurePreset": "windows-msvc", "configuration": "Release" },
-    { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl", "configuration": "Release" }
+    { "name": "pgo-use", "configurePreset": "pgo-use" }
   ],
   "testPresets": [
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
     { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
     { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } },
-    { "name": "pgo-use", "configurePreset": "pgo-use", "output": { "outputOnFailure": true } },
-    { "name": "windows-msvc", "configurePreset": "windows-msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
-    { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl", "configuration": "Release", "output": { "outputOnFailure": true } }
+    { "name": "pgo-use", "configurePreset": "pgo-use", "output": { "outputOnFailure": true } }
   ]
 }

@@ -10,15 +10,15 @@ For the full documentation map, see [index.md](./index.md).
 - Decompresses Stored, Deflate (via vendored `libdeflate` v1.26 and a streaming `Inflater`), Deflate64, MSZIP, and LZX (15–21-bit windows with E8 translation).
 - Filters entries by folder, extension, filename glob, and relative path glob (`**`) before decompression.
 - Produces output in three modes: byte-range locations (`Locations`), streaming or whole-file callbacks (`Callback`), or direct disk extraction (`ToFolder`).
-- Enforces safety limits (entry count, name length, compression ratio, total output, overlapping ZIP ranges, path traversal and Windows reserved device-name rejection).
+- Enforces safety limits (entry count, name length, compression ratio, total output, overlapping ZIP ranges, path traversal rejection).
 - Verifies `FBM1` Ed25519 license tokens and provides runtime attestation (`fbme_attest`).
 
 ## Prerequisites
 
 - CMake >= 3.24
-- C++20 and C11 compiler (Clang, GCC, or MSVC / Visual Studio 17 2022)
+- C++20 and C11 compiler (Clang or GCC)
 - Ninja or platform build generator
-- Optional: Python 3 (for `PythonVerifyZip` test), `cabextract` (for `CabextractVerifyCab` test), `clang-format` / `clang-tidy` (for style targets), `llvm-profdata` (for PGO), Homebrew LLVM or `libclang-rt` (for libFuzzer), .NET 8 SDK (for `bindings/csharp/Fbme`)
+- Optional: Python 3 (for `PythonVerifyZip` test), `cabextract` (for `CabextractVerifyCab` test), `clang-tidy` (for the `lint` target), `llvm-profdata` (for PGO), Homebrew LLVM or `libclang-rt` (for libFuzzer), .NET 8 SDK (for `bindings/csharp/Fbme`)
 - A valid `fbme` license in `FBME_LICENSE` (or `FBME_LICENSE_FILE` / `fbme.lic`) when running tests that execute `Extract()`
 
 ## Build and Test
@@ -54,15 +54,20 @@ cmake --preset pgo-use && cmake --build --preset pgo-use
 
 # libFuzzer targets (Clang only)
 cmake --preset fuzz && cmake --build --preset fuzz
-
-# Windows (Visual Studio 17 2022)
-cmake --preset windows-msvc && cmake --build --preset windows-msvc && ctest --preset windows-msvc --output-on-failure
 ```
 
 C# binding:
 
 ```bash
 dotnet build bindings/csharp/Fbme/Fbme.csproj -c Release
+```
+
+## Format and Lint
+
+```bash
+scripts/lint.sh                        # check every source file (needs uv)
+scripts/lint.sh --fix                  # fix what the tools can fix
+git config core.hooksPath .githooks    # once per clone: run the check before every commit
 ```
 
 ## Documentation

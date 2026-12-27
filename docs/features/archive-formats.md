@@ -23,7 +23,7 @@ Implemented in `src/formats/zip.h`, `src/formats/zip.cc`, and `src/engine/zip_ar
   - Uses UTF-8 directly when general purpose bit 11 (`0x0800`) is set.
   - Checks the Info-ZIP Unicode Path extra field (`0x7075`) when bit 11 is clear and validates its CRC-32 against the raw entry name.
   - Falls back to CP437 (`LegacyCodePage::kCp437`) otherwise, normalizing path separators to `'/'`, stripping leading separators, and replacing invalid UTF-8 with `U+FFFD` (`NormalizeEntryName`).
-- **Timestamps and attributes**: `ZipDetails` extracts DOS timestamps, UTC timestamps from extra fields when present (`modified_time_is_utc`), DOS/Windows attributes, Unix `st_mode` (`unix_mode`) for Unix-created entries, encryption flag (`flags & 0x0001`), and compression method (`Method` + `raw_method`).
+- **Timestamps and attributes**: `ZipDetails` extracts DOS timestamps, UTC timestamps from extra fields when present (`modified_time_is_utc`), DOS attributes, Unix `st_mode` (`unix_mode`) for Unix-created entries, encryption flag (`flags & 0x0001`), and compression method (`Method` + `raw_method`).
 - **Local headers**: `ReadZipDataOffsets` reads 30-byte local file headers (`0x04034B50`) only for matched entries, coalescing reads within `IoOptions::coalesce_gap` (default 64 KB) to compute exact data offsets.
 
 ## CAB Parsing

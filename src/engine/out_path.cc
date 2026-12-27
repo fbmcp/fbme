@@ -3,48 +3,11 @@
 
 #include "src/engine/out_path.h"
 
-#include <cstring>
-
 #include "src/core/text.h"
 
 namespace fbme::internal {
 
-namespace {
-
-// True if `s` equals the lower-case ASCII `word`, ignoring ASCII case.
-bool EqualsFolded(std::string_view s, std::string_view word) {
-  if (s.size() != word.size()) return false;
-  for (size_t i = 0; i < word.size(); ++i) {
-    if (FoldAscii(static_cast<uint8_t>(s[i])) !=
-        static_cast<uint8_t>(word[i])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// CON, PRN, AUX, NUL, COM1-9 and LPT1-9 (also with the superscript digits
-// Windows treats the same), ignoring case and any extension.
-bool IsWindowsDeviceName(std::string_view name) {
-  std::string_view base = name.substr(0, name.find('.'));
-  // "CON .txt" is a device too: Windows drops trailing spaces of the base.
-  while (!base.empty() && base.back() == ' ') base.remove_suffix(1);
-  if (EqualsFolded(base, "con") || EqualsFolded(base, "prn") ||
-      EqualsFolded(base, "aux") || EqualsFolded(base, "nul")) {
-    return true;
-  }
-  if (base.size() < 4) return false;
-  const std::string_view head = base.substr(0, 3);
-  if (!EqualsFolded(head, "com") && !EqualsFolded(head, "lpt")) return false;
-  const std::string_view digit = base.substr(3);
-  if (digit.size() == 1) return digit[0] >= '0' && digit[0] <= '9';
-  // U+00B9, U+00B2 and U+00B3 in UTF-8.
-  return digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
-}
-
-}  // namespace
-
-bool IsSafeComponent(std::string_view name, bool windows_rules) {
+bool IsSafeComponent(std::string_view name) {
   if (name.empty() || name == "." || name == ".." ||
       name.size() > kMaxComponentBytes) {
     return false;
@@ -52,19 +15,11 @@ bool IsSafeComponent(std::string_view name, bool windows_rules) {
   for (const char ch : name) {
     const auto c = static_cast<uint8_t>(ch);
     if (c == '/' || c == '\\' || c == 0) return false;
-    if (windows_rules && (c < 0x20 || std::strchr("<>:\"|?*", ch) != nullptr)) {
-      return false;
-    }
-  }
-  if (windows_rules) {
-    if (name.back() == '.' || name.back() == ' ') return false;
-    if (IsWindowsDeviceName(name)) return false;
   }
   return true;
 }
 
-bool CleanOutputPath(std::string_view path, bool windows_rules,
-                     std::string& out) {
+bool CleanOutputPath(std::string_view path, std::string& out) {
   out.clear();
   size_t start = 0;
   while (start <= path.size()) {
@@ -73,7 +28,7 @@ bool CleanOutputPath(std::string_view path, bool windows_rules,
     const std::string_view part = path.substr(start, end - start);
     start = end + 1;
     if (part.empty() || part == ".") continue;
-    if (!IsSafeComponent(part, windows_rules)) return false;
+    if (!IsSafeComponent(part)) return false;
     if (!out.empty()) out.push_back('/');
     out.append(part);
   }
@@ -93,20 +48,14 @@ std::string_view PathBelowFolder(std::string_view path,
   return path.substr(folder.size());
 }
 
-std::string ArchiveFolderName(std::string_view source, bool windows_rules) {
+std::string ArchiveFolderName(std::string_view source) {
   const size_t slash = source.find_last_of("/\\");
   std::string_view name =
       slash == std::string_view::npos ? source : source.substr(slash + 1);
   const size_t dot = name.rfind('.');
   if (dot != std::string_view::npos && dot != 0) name = name.substr(0, dot);
   std::string out(name);
-  if (windows_rules) {
-    // Trailing dots and spaces are dropped by Windows anyway.
-    while (!out.empty() && (out.back() == '.' || out.back() == ' ')) {
-      out.pop_back();
-    }
-  }
-  if (!IsSafeComponent(out, windows_rules)) return "archive";
+  if (!IsSafeComponent(out)) return "archive";
   return out;
 }
 

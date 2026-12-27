@@ -248,9 +248,6 @@ Manifest Extract(Context& context, const Request& request) {
   } else {
     RunDecodeWindows(state, results);
   }
-  // Windows closes files in the background; the client may open them as
-  // soon as this returns.
-  if (folder.has_value()) folder->tree.Drain();
   return ManifestBuilder::Build(std::move(results));
 }
 

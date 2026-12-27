@@ -13,51 +13,40 @@
 namespace fbme::internal {
 namespace {
 
-TEST(OutPathTest, UnsafeComponentsAreRejectedEverywhere) {
-  for (const bool windows : {false, true}) {
-    EXPECT_FALSE(IsSafeComponent("", windows));
-    EXPECT_FALSE(IsSafeComponent(".", windows));
-    EXPECT_FALSE(IsSafeComponent("..", windows));
-    EXPECT_FALSE(IsSafeComponent("a/b", windows));
-    EXPECT_FALSE(IsSafeComponent("a\\b", windows));
-    EXPECT_FALSE(IsSafeComponent(std::string("a\0b", 3), windows));
-    EXPECT_FALSE(IsSafeComponent(std::string(256, 'x'), windows));
-    EXPECT_TRUE(IsSafeComponent(std::string(255, 'x'), windows));
-    EXPECT_TRUE(IsSafeComponent("net.sys", windows));
-    EXPECT_TRUE(IsSafeComponent("...a", windows));
-    EXPECT_TRUE(IsSafeComponent("\xC3\xA9t\xC3\xA9.txt", windows));
-  }
+TEST(OutPathTest, UnsafeComponentsAreRejected) {
+  EXPECT_FALSE(IsSafeComponent(""));
+  EXPECT_FALSE(IsSafeComponent("."));
+  EXPECT_FALSE(IsSafeComponent(".."));
+  EXPECT_FALSE(IsSafeComponent("a/b"));
+  EXPECT_FALSE(IsSafeComponent("a\\b"));
+  EXPECT_FALSE(IsSafeComponent(std::string("a\0b", 3)));
+  EXPECT_FALSE(IsSafeComponent(std::string(256, 'x')));
+  EXPECT_TRUE(IsSafeComponent(std::string(255, 'x')));
+  EXPECT_TRUE(IsSafeComponent("net.sys"));
+  EXPECT_TRUE(IsSafeComponent("...a"));
+  EXPECT_TRUE(IsSafeComponent("\xC3\xA9t\xC3\xA9.txt"));
 }
 
-TEST(OutPathTest, WindowsRulesRejectDevicesAndReservedCharacters) {
-  for (const char* name :
-       {"CON", "con", "Nul.txt", "aux.tar.gz", "COM1", "lpt9.log",
-        "com\xC2\xB9", "CON .txt", "a:b", "a<b", "a>b", "a\"b", "a|b", "a?b",
-        "a*b", "a\x01", "trailing.", "trailing "}) {
-    EXPECT_FALSE(IsSafeComponent(name, true)) << name;
-    // POSIX only rejects what can escape the folder.
-    if (std::string(name) != "a\x01") {
-      EXPECT_TRUE(IsSafeComponent(name, false)) << name;
-    }
-  }
-  for (const char* name :
-       {"CONSOLE", "con1", "COM", "COM10", "lpt", "nul_", "x.con", "a.b"}) {
-    EXPECT_TRUE(IsSafeComponent(name, true)) << name;
+// Only what can escape the folder is rejected: names that other systems
+// reserve are ordinary file names here.
+TEST(OutPathTest, OrdinaryNamesAreAccepted) {
+  for (const char* name : {"CON", "Nul.txt", "COM1", "a:b", "a?b", "a*b",
+                           "trailing.", "trailing "}) {
+    EXPECT_TRUE(IsSafeComponent(name)) << name;
   }
 }
 
 TEST(OutPathTest, CleanDropsEmptyAndDotParts) {
   std::string out;
-  ASSERT_TRUE(CleanOutputPath("a//./b/c.sys", false, out));
+  ASSERT_TRUE(CleanOutputPath("a//./b/c.sys", out));
   EXPECT_EQ(out, "a/b/c.sys");
-  ASSERT_TRUE(CleanOutputPath("./x", false, out));
+  ASSERT_TRUE(CleanOutputPath("./x", out));
   EXPECT_EQ(out, "x");
-  EXPECT_FALSE(CleanOutputPath("a/../b", false, out));
-  EXPECT_FALSE(CleanOutputPath("..", false, out));
-  EXPECT_FALSE(CleanOutputPath("./", false, out));
-  EXPECT_FALSE(CleanOutputPath("", false, out));
-  EXPECT_FALSE(CleanOutputPath("c:/x", true, out));
-  ASSERT_TRUE(CleanOutputPath("c:/x", false, out));
+  EXPECT_FALSE(CleanOutputPath("a/../b", out));
+  EXPECT_FALSE(CleanOutputPath("..", out));
+  EXPECT_FALSE(CleanOutputPath("./", out));
+  EXPECT_FALSE(CleanOutputPath("", out));
+  ASSERT_TRUE(CleanOutputPath("c:/x", out));
   EXPECT_EQ(out, "c:/x");
 }
 
@@ -69,14 +58,13 @@ TEST(OutPathTest, PathBelowFolder) {
 }
 
 TEST(OutPathTest, ArchiveFolderName) {
-  EXPECT_EQ(ArchiveFolderName("/data/in/setup.zip", false), "setup");
-  EXPECT_EQ(ArchiveFolderName("C:\\in\\pkg.v2.zip", false), "pkg.v2");
-  EXPECT_EQ(ArchiveFolderName("noext", false), "noext");
-  EXPECT_EQ(ArchiveFolderName(".hidden", false), ".hidden");
-  EXPECT_EQ(ArchiveFolderName("/x/...zip", false), "archive");
-  EXPECT_EQ(ArchiveFolderName("/x/..zip", false), "archive");
-  EXPECT_EQ(ArchiveFolderName("/x/CON.zip", true), "archive");
-  EXPECT_EQ(ArchiveFolderName("/x/", false), "archive");
+  EXPECT_EQ(ArchiveFolderName("/data/in/setup.zip"), "setup");
+  EXPECT_EQ(ArchiveFolderName("C:\\in\\pkg.v2.zip"), "pkg.v2");
+  EXPECT_EQ(ArchiveFolderName("noext"), "noext");
+  EXPECT_EQ(ArchiveFolderName(".hidden"), ".hidden");
+  EXPECT_EQ(ArchiveFolderName("/x/...zip"), "archive");
+  EXPECT_EQ(ArchiveFolderName("/x/..zip"), "archive");
+  EXPECT_EQ(ArchiveFolderName("/x/"), "archive");
 }
 
 TEST(OutPathTest, NumberedName) {

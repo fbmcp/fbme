@@ -25,7 +25,7 @@ public static class FbmeLibrary
 
     /// <summary>The library's file name on this platform, such as libfbme.dylib.</summary>
     public static string FileName { get; } =
-        OperatingSystem.IsWindows() ? "fbme.dll" : OperatingSystem.IsMacOS() ? "libfbme.dylib" : "libfbme.so";
+        OperatingSystem.IsMacOS() ? "libfbme.dylib" : "libfbme.so";
 
     internal static void Register()
     {
@@ -53,7 +53,7 @@ public static class FbmeLibrary
 
     private static string GetRuntimeIdentifier()
     {
-        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        string os = OperatingSystem.IsMacOS() ? "osx" : "linux";
         string arch = RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.X64 => "x64",

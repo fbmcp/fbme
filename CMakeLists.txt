@@ -76,18 +76,10 @@ set(FBME_SOURCES
   src/platform/cpu_governor.cc
   src/platform/thread_pool.cc
 )
-if(WIN32)
-  list(APPEND FBME_SOURCES
-    src/platform/file_win.cc
-    src/platform/out_file_win.cc
-    src/platform/guarded_win.c
-    src/platform/virtual_memory_win.cc)
-else()
-  list(APPEND FBME_SOURCES
-    src/platform/file_posix.cc
-    src/platform/out_file_posix.cc
-    src/platform/virtual_memory_posix.cc)
-endif()
+list(APPEND FBME_SOURCES
+  src/platform/file_posix.cc
+  src/platform/out_file_posix.cc
+  src/platform/virtual_memory_posix.cc)
 
 # Compiled once, reused by the static and the shared library.
 add_library(fbme_objects OBJECT ${FBME_SOURCES})
@@ -96,7 +88,6 @@ target_include_directories(fbme_objects PRIVATE
   ${PROJECT_SOURCE_DIR}
   ${PROJECT_SOURCE_DIR}/third_party/libdeflate)
 target_compile_definitions(fbme_objects PRIVATE
-  FBME_BUILDING_LIBRARY
   FBME_BUILD_EPOCH=${FBME_BUILD_EPOCH})
 fbme_set_library_flags(fbme_objects)
 set_source_files_properties(
@@ -121,15 +112,10 @@ endfunction()
 
 fbme_add_library(fbme STATIC)
 add_library(fbme::fbme ALIAS fbme)
-if(WIN32)
-  # Keep the static .lib apart from the shared library's import .lib.
-  set_target_properties(fbme PROPERTIES OUTPUT_NAME fbme_static)
-endif()
 
 if(FBME_BUILD_SHARED)
   fbme_add_library(fbme_shared SHARED)
   fbme_hide_libdeflate_symbols(fbme_shared)
-  target_compile_definitions(fbme_shared INTERFACE FBME_SHARED)
   set_target_properties(fbme_shared PROPERTIES
     OUTPUT_NAME fbme
     VERSION ${PROJECT_VERSION}
@@ -139,7 +125,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Install layout, used to build the release packages:
-#   include/fbme/*.h, lib/ (static lib, import lib, .dylib), bin/ (.dll).
+#   include/fbme/*.h, lib/ (static and shared library).
 # ---------------------------------------------------------------------------
 include(GNUInstallDirs)
 install(DIRECTORY include/fbme DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
@@ -171,6 +157,6 @@ if(FBME_BUILD_FUZZERS)
 endif()
 
 # ---------------------------------------------------------------------------
-# Formatting and lint targets (Google style, see .clang-format/.clang-tidy).
+# Lint target (Google style, see .clang-tidy).
 # ---------------------------------------------------------------------------
 include(cmake/StyleTargets.cmake)

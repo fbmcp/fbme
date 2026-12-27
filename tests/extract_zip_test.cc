@@ -433,7 +433,6 @@ TEST(ExtractZipTest, JsonAndCsvExport) {
   ASSERT_TRUE(m.WriteJson(path.string()).ok());
   std::string read;
   {
-    // Closed before remove: Windows cannot delete a file that is open.
     std::ifstream in(path, std::ios::binary);
     read.assign(std::istreambuf_iterator<char>(in), {});
   }

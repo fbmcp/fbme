@@ -55,16 +55,10 @@ struct DiskStat {
   unsigned mode = 0;
 };
 
-// Returns false if `p` cannot be read. Windows keeps no Unix mode bits, so
-// `mode` is only meaningful on POSIX.
+// Returns false if `p` cannot be read.
 bool StatFile(const fs::path& p, DiskStat* out) {
-#if defined(_WIN32)
-  struct _stat64 st;
-  if (_wstat64(p.c_str(), &st) != 0) return false;
-#else
   struct stat st;
   if (stat(p.c_str(), &st) != 0) return false;
-#endif
   out->mtime = static_cast<int64_t>(st.st_mtime);
   out->mode = static_cast<unsigned>(st.st_mode);
   return true;
@@ -81,38 +75,26 @@ std::map<std::string, std::string> Tree(const fs::path& root) {
   return out;
 }
 
-// `p` in a form std::filesystem can use even past MAX_PATH. On Windows that
-// is the "\\?\" form; elsewhere `p` is returned as it is.
-fs::path LongPath(const fs::path& p) {
-#if defined(_WIN32)
-  return fs::path(L"\\\\?\\" + fs::absolute(p).make_preferred().wstring());
-#else
-  return p;
-#endif
-}
-
 class ExtractFolderTest : public ::testing::Test {
  protected:
   void SetUp() override {
     const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
     root_ = fs::temp_directory_path() / "fbme_folder_test" / info->name();
-    fs::remove_all(LongPath(root_));
+    fs::remove_all(root_);
     fs::create_directories(root_);
     out_ = root_ / "out";
   }
   void TearDown() override {
     // Read-only files from permission tests must be deletable.
-    // Some tests leave paths longer than MAX_PATH. Step with an error code:
-    // a range-for would throw from operator++.
-    const fs::path root = LongPath(root_);
+    // Step with an error code: a range-for would throw from operator++.
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end;
+    for (fs::recursive_directory_iterator it(root_, ec), end; !ec && it != end;
          it.increment(ec)) {
       fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add,
                       ec);
       ec.clear();  // Keep walking even if one file refused.
     }
-    fs::remove_all(root, ec);
+    fs::remove_all(root_, ec);
   }
 
   Manifest Run(const std::vector<std::vector<uint8_t>*>& zips,
@@ -242,9 +224,8 @@ TEST_F(ExtractFolderTest, UnsafeNamesAreRejected) {
   EXPECT_FALSE(fs::exists(root_ / "evil2.sys"));
 }
 
-// Paths longer than MAX_PATH (260) work, and names Windows reserves
-// (devices, trailing dots) are refused there but written elsewhere.
-TEST_F(ExtractFolderTest, LongPathsAndWindowsNames) {
+// Long paths work, and names that only other systems reserve are written.
+TEST_F(ExtractFolderTest, LongPathsAndReservedNames) {
   std::string deep;
   for (char c : std::string("abcdef")) deep += std::string(60, c) + "/";
   std::vector<uint8_t> zip = ZipBuilder::Build({
@@ -261,16 +242,9 @@ TEST_F(ExtractFolderTest, LongPathsAndWindowsNames) {
   ASSERT_TRUE(longest->status.ok()) << StatusCodeName(longest->status.code());
   EXPECT_GT(longest->disk_path.size(), 360u);
   fs::path on_disk = std::string(longest->disk_path);
-#if defined(_WIN32)
-  // std::filesystem needs the long-path form itself.
-  on_disk = LongPath(on_disk);
-#endif
   EXPECT_EQ(fs::file_size(on_disk), 8u);
   for (const char* name : {"CON.sys", "dir/nul", "trailing."}) {
-    EXPECT_EQ(m.Find(name)->status.code(), internal::kWindowsPathRules
-                                               ? StatusCode::kPathRejected
-                                               : StatusCode::kOk)
-        << name;
+    EXPECT_TRUE(m.Find(name)->status.ok()) << name;
   }
 }
 
@@ -407,14 +381,10 @@ TEST_F(ExtractFolderTest, TimestampsAndPermissions) {
   DiskStat st;
   ASSERT_TRUE(StatFile(out_ / "utc.bin", &st));
   EXPECT_EQ(st.mtime, utc);
-#if !defined(_WIN32)
   EXPECT_EQ(st.mode & 07777, 0755u);
-#endif
   ASSERT_TRUE(StatFile(out_ / "dos.bin", &st));
-#if !defined(_WIN32)
   // The setuid bit is never set.
   EXPECT_EQ(st.mode & 07777, 0600u);
-#endif
   std::tm tm = {};
   tm.tm_year = 124;
   tm.tm_mon = 0;
@@ -429,9 +399,7 @@ TEST_F(ExtractFolderTest, TimestampsAndPermissions) {
   Run({&zip}, {"z.zip"}, o);
   ASSERT_TRUE(StatFile(out_ / "utc.bin", &st));
   EXPECT_NE(st.mtime, utc);
-#if !defined(_WIN32)
   EXPECT_NE(st.mode & 0111, 0111u);
-#endif
 }
 
 TEST_F(ExtractFolderTest, BigFilesFromDiskInEveryIoMode) {

@@ -46,7 +46,7 @@ All functions return `FBME_OK` (`0`) or an `FBME_*` status code matching `fbme::
 
 - `FbmeLibrary`: registers a `DllImportResolver` that resolves `fbme` in this order:
   1. `FBME_LIBRARY` environment variable (exact file path; fails if invalid rather than falling back silently).
-  2. `<AppContext.BaseDirectory>/runtimes/<rid>/native/<fileName>` (`libfbme.so`, `libfbme.dylib`, or `fbme.dll`).
+  2. `<AppContext.BaseDirectory>/runtimes/<rid>/native/<fileName>` (`libfbme.so` or `libfbme.dylib`).
   3. Default .NET library search paths.
 - `FbmeContext`: `IDisposable` wrapper over `fbme_context` (`FbmeContextHandle`), exposing `Version`, `GetLicenseInfo()`, `VerifyLicense(token)`, and `Extract(request, onChunk, cancel)`.
 - `FbmeRequest` & `FbmeContextOptions`: managed records mapping directly to `fbme_request` and `fbme_context_options`.

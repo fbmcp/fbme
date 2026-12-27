@@ -7,13 +7,8 @@
 // this layer keeps every file to a few system calls: one create, one
 // write per piece, and one call each for the time stamp and the
 // attributes. Files are created relative to an open handle of the output
-// folder (openat on POSIX), so the kernel does not walk the whole absolute
+// folder (openat), so the kernel does not walk the whole absolute
 // path for each one.
-//
-// On Windows, closing a written file can block while antivirus software
-// scans it. Handles are therefore closed by a background thread, and
-// OutputTree::Drain() waits for them before a request returns, so a client
-// can open its files right away.
 
 #ifndef FBME_SRC_PLATFORM_OUT_FILE_H_
 #define FBME_SRC_PLATFORM_OUT_FILE_H_
@@ -53,23 +48,11 @@ class OutputTree {
   // central directory shows that a written file was not what it claimed.
   void Remove(std::string_view rel) const;
 
-  // Waits until every file written through this tree is closed.
-  void Drain() const;
-
-#if defined(_WIN32)
-  // Files whose handle is still being closed in the background.
-  std::atomic<int64_t>& pending_closes() const { return *pending_closes_; }
-#else
   int native_handle() const { return fd_; }
-#endif
 
  private:
   std::string root_;
-#if defined(_WIN32)
-  std::unique_ptr<std::atomic<int64_t>> pending_closes_;
-#else
   int fd_ = -1;
-#endif
 };
 
 class OutFile {
@@ -120,11 +103,7 @@ class OutFile {
  private:
   const OutputTree* tree_ = nullptr;
   const char* rel_ = nullptr;  // NUL-terminated (see Create).
-#if defined(_WIN32)
-  void* handle_ = nullptr;  // HANDLE; nullptr when closed.
-#else
   int fd_ = -1;
-#endif
 };
 
 // Local time read as UTC (what MS-DOS time stamps hold) to real UTC, using

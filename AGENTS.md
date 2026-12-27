@@ -45,12 +45,17 @@ fbme/
 └── docs/                      # Architecture and feature documentation
 ```
 
+## Format and Lint
+
+- Run `scripts/lint.sh --fix` after every change; `scripts/lint.sh` must pass. The release pipeline runs it as the `lint` job, and `.githooks/pre-commit` runs it before a commit in clones where `git config core.hooksPath .githooks` is set.
+- `scripts/lint.sh` uses fixed tool versions. It skips vendored and generated files.
+
 ## Build, Test, and Style Commands
 
-Core library rules from `cmake/FbmeFlags.cmake`: the library compiles with `-fno-exceptions -fno-rtti` (MSVC: `/EHs-c- /GR- _HAS_EXCEPTIONS=0`), hidden symbol visibility by default, and no thrown exceptions across the API.
+Core library rules from `cmake/FbmeFlags.cmake`: the library compiles with `-fno-exceptions -fno-rtti`, hidden symbol visibility by default, and no thrown exceptions across the API.
 
 ```bash
-# Configure and build (presets: release, relwithdebinfo, debug, asan, tsan, fuzz, pgo-gen, pgo-use, windows-msvc, windows-clang-cl)
+# Configure and build (presets: release, relwithdebinfo, debug, asan, tsan, fuzz, pgo-gen, pgo-use)
 cmake --preset release
 cmake --build --preset release
 
@@ -60,8 +65,7 @@ ctest --preset release --output-on-failure
 # Run benchmarks
 ./build/release/bench/fbme_bench [filter]
 
-# Formatting and lint (Google C++ style; requires clang-format / clang-tidy)
-cmake --build --preset debug --target format-check
+# clang-tidy (Google C++ style)
 cmake --build --preset debug --target lint
 
 # PGO two-step build

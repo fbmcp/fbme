@@ -3,6 +3,8 @@
 
 #include "src/platform/thread_pool.h"
 
+#include <sys/resource.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -14,10 +16,6 @@
 #include "gtest/gtest.h"
 
 #include "src/platform/cpu.h"
-
-#if !defined(_WIN32)
-#include <sys/resource.h>
-#endif
 
 namespace fbme::internal {
 namespace {
@@ -109,7 +107,6 @@ TEST(ThreadPoolTest, GovernedOnlyWhenCapIsBelowThreads) {
   EXPECT_TRUE(ThreadPool(4, 3.6).governed());
 }
 
-#if !defined(_WIN32)
 double ProcessCpuSeconds() {
   rusage u{};
   getrusage(RUSAGE_SELF, &u);
@@ -144,7 +141,6 @@ TEST(ThreadPoolTest, GovernorCapsMeasuredCpu) {
   EXPECT_GE(busy, kCores * 0.7) << "wall " << wall;
   for (auto& h : hits) EXPECT_EQ(h.load(), 1);
 }
-#endif
 
 }  // namespace
 }  // namespace fbme::internal
