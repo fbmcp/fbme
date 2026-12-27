@@ -39,27 +39,13 @@ jobs:
       - run: scripts/lint.sh
 
   style:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Install LLVM (clang-tidy)
-        run: brew install llvm
+      - name: Install clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy
       - run: cmake --preset release
       - run: cmake --build --preset release --target lint
-
-  macos:
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [release, asan, tsan]
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install cabextract (independent CAB check)
-        run: brew install cabextract
-      - run: cmake --preset ${{ matrix.preset }}
-      - run: cmake --build --preset ${{ matrix.preset }} -j 4
-      - run: ctest --preset ${{ matrix.preset }} -j 4
 
   linux:
     runs-on: ${{ matrix.os }}
@@ -83,8 +69,7 @@ jobs:
       - run: cmake --build --preset ${{ matrix.preset }} -j 4
       - run: ctest --preset ${{ matrix.preset }} -j 4
 
-  # Linux: GitHub's macOS runners are scarce, and Ubuntu's clang ships the
-  # libFuzzer runtime (libclang-rt-18-dev).
+  # Ubuntu's clang ships the libFuzzer runtime (libclang-rt-18-dev).
   fuzz:
     runs-on: ubuntu-24.04
     strategy:
@@ -132,14 +117,11 @@ jobs:
 
   # The release build, packaged as fbme-X.Y.Z-<platform>.tar.gz.
   package:
-    needs: [style, macos, linux, fuzz]
+    needs: [style, linux, fuzz]
     strategy:
       fail-fast: true
       matrix:
         include:
-          - os: macos-15
-            preset: release
-            platform: macos-arm64
           - os: ubuntu-24.04
             preset: release
             platform: linux-x64
