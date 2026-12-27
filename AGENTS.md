@@ -23,7 +23,7 @@ Keep documentation organized in this exact layout:
 
 ```text
 fbme/
-├── CMakeLists.txt             # Top-level CMake project (v4.0.0, C++20 / C11)
+├── CMakeLists.txt             # Top-level CMake project (v4.1.0, C++20 / C11)
 ├── CMakePresets.json          # Configure, build, and test presets
 ├── cmake/                     # Compiler flags, hardening, vendored libdeflate, PGO, style targets
 ├── include/fbme/              # Public C++ (fbme.h, status.h, export.h) and C (fbme_c.h) headers

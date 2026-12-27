@@ -1,6 +1,6 @@
 # fbme
 
-`fbme` (v4.0.0) is a C++20 native library for inspecting and extracting ZIP and CAB archives. It reads archive directories without decompressing unmatched entries, supports one-level nested archives (ZIP-in-CAB, CAB-in-ZIP, CAB-in-CAB), and exposes a C++20 API, a versioned C ABI (`libfbme`), and a NativeAOT-compatible C# binding (`Fbme`).
+`fbme` (v4.1.0) is a C++20 native library for inspecting and extracting ZIP and CAB archives. It reads archive directories without decompressing unmatched entries, supports one-level nested archives (ZIP-in-CAB, CAB-in-ZIP, CAB-in-CAB), and exposes a C++20 API, a versioned C ABI (`libfbme`), and a NativeAOT-compatible C# binding (`Fbme`).
 
 For the full documentation map, see [index.md](./index.md).
 

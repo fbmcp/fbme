@@ -18,7 +18,7 @@ Callers set `s.size = sizeof(s)` before calling any API function. `src/capi/fbme
 
 | Function | Purpose |
 | --- | --- |
-| `fbme_version()` | Returns library version string (`"4.0.0"`) |
+| `fbme_version()` | Returns library version string (`"4.1.0"`) |
 | `fbme_status_name(int status)` | Returns short status code name (e.g., `"CrcMismatch"`) or `"Unknown"` |
 | `fbme_attest(nonce[32], out_mac[64])` | Computes SHA-512 runtime integrity attestation MAC |
 | `fbme_context_create(options, &out)` | Creates an `fbme_context` (`options` may be `NULL`) |

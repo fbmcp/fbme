@@ -61,6 +61,6 @@ std::string_view StatusCodeName(StatusCode code) {
   return "Unknown";
 }
 
-std::string_view Version() { return "4.0.0"; }
+std::string_view Version() { return "4.1.0"; }
 
 }  // namespace fbme

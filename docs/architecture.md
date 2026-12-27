@@ -1,6 +1,6 @@
 # fbme Internal Architecture
 
-`fbme` v4.0.0 is a C++20 archive extraction engine built around zero-exception error handling (`Status` / `Result<T>`), virtual-memory arenas, bounded concurrency, and direct directory parsing without decompressing unmatched entries.
+`fbme` v4.1.0 is a C++20 archive extraction engine built around zero-exception error handling (`Status` / `Result<T>`), virtual-memory arenas, bounded concurrency, and direct directory parsing without decompressing unmatched entries.
 
 ## High-Level Module Layout
 
@@ -91,7 +91,7 @@ The engine interacts with archive formats through `internal::ArchiveFormat` (`sr
 
 ## Build, Hardening, PGO, and Fuzzing
 
-- **Targets** (`CMakeLists.txt`): `fbme_objects` compiled once and linked into `fbme` (static) and `fbme_shared` (`libfbme.so` / `libfbme.dylib`, version `4.0.0`, SOVERSION `4`).
+- **Targets** (`CMakeLists.txt`): `fbme_objects` compiled once and linked into `fbme` (static) and `fbme_shared` (`libfbme.so` / `libfbme.dylib`, version `4.1.0`, SOVERSION `4`).
 - **No exceptions / no RTTI**: enforced on library targets via `cmake/FbmeFlags.cmake`.
 - **Exploit mitigations** (`cmake/FbmeHardening.cmake`, `FBME_HARDEN=ON` by default, disabled in sanitizer/fuzzer builds):
   - `-fstack-protector-strong`, `-fstack-clash-protection` (when supported); on Linux additionally `-D_FORTIFY_SOURCE=2` (non-Debug), `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack`.
